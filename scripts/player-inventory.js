@@ -648,6 +648,7 @@
   if (trashEl.parentNode !== f) f.appendChild(trashEl);
   const lock = $('pl-lock-btn'); if (lock && lock.parentNode !== f) f.insertBefore(lock, trashEl);
   placeFloat();
+  floatLast = '';                                                   // (se acaba de redibujar la ventana a medias: en el siguiente cuadro se vuelve a acomodar ya con su tamaño de verdad)
   floatWatch();
  }
  // (mientras la ventana está abierta, si se mueve —se centra, se anima, cambia de tamaño— los botones la siguen)

@@ -526,8 +526,11 @@ function paintWorldBackground(tctx, tw, th) {
             const bgImg = window.images['overworld-bg'];
             
             const escalaBase = th / bgImg.naturalHeight;
-            const drawWidth = (bgImg.naturalWidth * escalaBase) * escalaZoom;
-            const drawHeight = th * escalaZoom; 
+            // (jugando: el fondo siempre del alto de la pantalla, como Mine Blocks; si se agrandara con el zoom solo se vería la
+            //  parte de piedra gris de abajo y taparía los árboles, el sol, la luna y las estrellas)
+            const zBg = window.mbwPlaying ? 1 : escalaZoom;
+            const drawWidth = (bgImg.naturalWidth * escalaBase) * zBg;
+            const drawHeight = th * zBg; 
             
             const bgY = th - drawHeight;
             
@@ -1805,7 +1808,8 @@ function mainLoop(ts) {
     if (window.mbwExtras) { try { window.mbwExtras.afterMobs(); } catch (e) { if (!window.mbwExtrasErr) { window.mbwExtrasErr = true; console.error('world-extras:', e); } } }
     drawPlayer();
     if (window.mbwDarkness) window.mbwDarkness.draw(ctx);   // 🌑 oscuridad bajo tierra + auras de luz + 🗺️ franja de biomas (scripts/darkness.js)
-    if (window.mbwPlay && window.mbwPlay.overDark) { try { window.mbwPlay.overDark(ctx); } catch (e) { /* nada */ } }   // 💥🔍 (mods: números de daño y escáner de minerales, encima de la oscuridad)
+    if (window.mbwPlay && window.mbwPlay.overDark) { try { window.mbwPlay.overDark(ctx); } catch (e) { /* nada */ } }
+    if (window.mbwDeathMarks) { try { window.mbwDeathMarks(ctx); } catch (e) { /* nada */ } }   // 💀 (editor) dónde murió cada jugador   // 💥🔍 (mods: números de daño y escáner de minerales, encima de la oscuridad)
     if (window.mbwPlayerPick) { try { window.mbwPlayerPick.drawGhost(); } catch (e) { /* nada */ } }   // 📍 Player fantasma al elegir su posición (scripts/player-pick.js)
 
     const liveTimeToggle = document.getElementById('live-time-toggle');

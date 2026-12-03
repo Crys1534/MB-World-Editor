@@ -1054,7 +1054,8 @@
         if (w.dead === 1) {
             S.deathPos = { x: Number(w.worldX), y: Number(w.worldY), s: mbwom.currentScene || 1, v: (S.lastHurt && S.lastHurt.c) === 'void' };   // ↩ para /back
             const by = (S.mp && S.lastPvp && Date.now() - S.lastPvp.t < 5000) ? S.lastPvp.name : '';
-            if (S.mp) mpSend({ tipo: 'juego_muerte', autor: myNameNet(), por: by });
+            const drec = deathSave(lockMeUid(), myNameNet(), S.deathPos);   // 💀 (se guarda en el mundo: se ve en el editor y /back sirve aunque recargues)
+            if (S.mp) mpSend({ tipo: 'juego_muerte', autor: myNameNet(), por: by, uid: lockMeUid(), dr: drec });
             flashMsg(by ? tr('mpplay_killed_by', '💀 {name} defeated you').replace('{name}', by) : tr('play_dead', '💀 You died'));
             S.dropped = false; S.respawnReq = false;
             deathUi.show(by ? tr('mpplay_killed_by', '💀 {name} defeated you').replace('{name}', by).replace('💀 ', '') : deathText(), Math.floor(Number(w.experience) || 0));
@@ -1823,6 +1824,7 @@
                     } else if (c.aggressiveness > 0) c.aggressiveness--;
                 }
             } else if (hops) K.up = false;
+            if (S.vHold && S.vHold[id] > Date.now()) { K.left = false; K.right = false; K.up = false; d.following = false; }   // 🧑‍🌾 (alguien está tradeando con él: se queda quieto)
             if (c.babyTimer > 0) c.babyTimer = Math.max(0, c.babyTimer - 1);
             if (a.ignoreCliffs != 1 && !flying) {                  // no tirarse por un barranco
                 const p = (K.right ? .5 : 0) + (K.left ? -.5 : 0);
@@ -2380,6 +2382,7 @@
     const PVP_COOLDOWN = 1500;                                           // ⏱ entre un golpe y otro a un jugador (ms)
     function attackPlayer(peerId) {
         const w = W(), r = window.mbwMpPlay.remotes[peerId]; if (!r) return;
+        hbMark('r' + peerId);                                           // ❤ (mod Health Bars: se ve su vida 3 s)
         if (Date.now() - (S.pvpAt || 0) < PVP_COOLDOWN) return;
         S.pvpAt = Date.now();
         let b = 0, kb = 0, dmg;
@@ -2393,6 +2396,7 @@
     function attackMob(mid) {
         const w = W(), m = mbwom.mobs[mid];
         if (!m) return;
+        hbMark('m' + mid);                                              // ❤ (mod Health Bars: se ve su vida 3 s)
         if (mpFollow()) {                                               // 🎮 el mob es del anfitrión: le mando el golpe
             let b = 0, kb = 0, dmg;
             const hs = bd(selType(), 'hitStrength');
@@ -3228,7 +3232,7 @@
         const m = document.getElementById('inventory-modal');
         if (m && m.style.display === 'block' && shown(m)) return true;
         if (S.ench) return true;
-        if (S.zshop || S.scanPick || S.vWin || bpBrowsing()) return true;
+        if (S.zshop || S.scanPick || S.vWin || S.shop || bpBrowsing()) return true;
         const cb = document.getElementById('command-book-modal');
         return !!(cb && cb.style.display && cb.style.display !== 'none' && shown(cb));
     }
@@ -4207,6 +4211,8 @@
         { id: 'replant', icon: ['seed'], name: ['mod_replant', 'Replant'], desc: ['mod_replant_d', 'When you harvest a ripe crop, a second later one of the seeds it dropped plants itself again.'] },
         { id: 'orescan', icon: ['compass'], name: ['mod_orescan', 'Ore Scanner'], desc: ['mod_orescan_d', 'Choose the ore you are looking for and the ones near you glow, even through walls and in the dark.'] },
         { id: 'buildthis', icon: ['craft'], name: ['mod_buildthis', 'Build This'], desc: ['mod_buildthis_d', 'Choose a structure in the Structures Browser and place it as a gray ghost blueprint. Stand inside it and right-click with the materials to build it block by block.'] },
+        { id: 'healthbars', icon: ['potion', { type: 'healing' }], name: ['mod_healthbars', 'Health Bars'], desc: ['mod_healthbars_d', 'Point at a mob or a player to see their health (and a player\'s hunger). The ones you hit show it for 3 seconds. Without this mod, no bars are shown.'] },
+        { id: 'shop', icon: ['gi'], name: ['mod_shop', 'Shop'], desc: ['mod_shop_d', 'Players put items from their inventory on sale and the price is another item: a trade! What buyers pay waits for the seller to collect it.'] },
         { id: 'villagers', icon: ['topaz'], name: ['mod_villagers', 'Villagers'], desc: ['mod_villagers_d', 'Villagers that get a job from a nearby job block and trade with you for topaz. They level up, have babies if there are beds, and zombies can infect them.'] }
     ];
     const MOD_IDS = {}; MODS.forEach(function (m) { MOD_IDS[m.id] = 1; });
@@ -4230,6 +4236,7 @@
         if (!modOn('orescan')) { S.scan = null; S.scanHits = null; scanPickClose(); }
         if (!modOn('replant')) S.replant = null;
         if (!modOn('villagers')) vWinClose();
+        if (!modOn('shop') && S.shop) shopClose();
         if (!modOn('buildthis')) { bpPlaceCancel(); if (bpBrowsing() && typeof window.closeModal === 'function') window.closeModal('structures-modal'); }
         if (typeof worldDirty !== 'undefined') worldDirty = true;
     }
@@ -4695,6 +4702,38 @@
         return fg(p, y) === 'chest' ? p : null;
     }
 
+    // 💀 la última muerte de cada jugador se guarda en el mundo (mbweDeaths: { uid: { n: nombre, x, y (como las coordenadas
+    //    de la pantalla), s: dimensión, t: cuándo, v: cayó al vacío } }). El editor la muestra (scripts/death-marks.js).
+    function deathSave(uid, name, p) {
+        const w = W(); if (!uid || !p) return null;
+        if (!w.mbweDeaths || typeof w.mbweDeaths !== 'object') w.mbweDeaths = {};
+        const r = { n: String(name || 'Player').slice(0, 40), x: Math.round(Number(p.x) * 100) / 100, y: Math.round(-Number(p.y) * 100) / 100, s: Number(p.s) || 1, t: Date.now(), v: p.v ? 1 : 0 };
+        if (!isFinite(r.x) || !isFinite(r.y)) return null;
+        w.mbweDeaths[String(uid)] = r;
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return r;
+    }
+    window.mbwPlay.deathNet = function (d) {                            // (otro jugador murió: se guarda también en mi copia del mundo)
+        if (!d || !d.uid || !d.dr || typeof d.dr !== 'object') return;
+        const w = W(); if (!w.mbweDeaths || typeof w.mbweDeaths !== 'object') w.mbweDeaths = {};
+        const r = d.dr; if (!isFinite(Number(r.x)) || !isFinite(Number(r.y))) return;
+        w.mbweDeaths[String(d.uid)] = { n: String(r.n || d.autor || 'Player').slice(0, 40), x: Number(r.x), y: Number(r.y), s: Number(r.s) || 1, t: Number(r.t) || Date.now(), v: r.v ? 1 : 0 };
+    };
+
+    // 🎯 (creativo) tecla C sobre un bloque: ese bloque (con su color/variante) va a la casilla seleccionada de la barra
+    function pickBlock() {
+        const w = W(); if (w.gamemode != 1) return false;
+        const mw = mouseWorld(), bx = Math.floor(mw.x), by = Math.floor(mw.y), t = fg(bx, by);
+        if (!t || t === 'air' || isWaterT(t) || t === 'lava' || bd(t, 'liquid') != null) return false;
+        const dm = /^(dr|bdr|idr)[1-4]$/.exec(t);
+        const id = (t === 'bed1' || t === 'bed2') ? 'bed' : dm ? ({ dr: 'dr', bdr: 'bbdr', idr: 'idr' })[dm[1]] : t;
+        const s1 = st(bx, by), ex = (typeof s1 === 'string' && s1 && !/^\d+$/.test(s1)) ? { type: s1 } : {};
+        inv()[selIndex()] = [id, 1, 0, ex];
+        hud.dirty = true; invRedraw();
+        snd('click');
+        return true;
+    }
+
     // 🧹 /clear: quitar todos los objetos tirados en todo el mundo (esta dimensión y las otras). fromNet = lo pidió otro jugador
     function clearDrops(fromNet) {
         let n = 0;
@@ -4880,6 +4919,7 @@
         }
         if (mpFollow()) return;
         const m = mbwom.mobs[d.id];
+        if (d.op === 'hold' && isVill(m)) { S.vHold = S.vHold || {}; S.vHold[d.id] = Date.now() + 2500; }
         if (d.op === 'weak' && isZVill(m)) m.mbweZV.wk = Date.now() + VWEAK_MS;
         if (d.op === 'cure' && isZVill(m)) zvCureStart(m, String(d.uid || ''));
     }
@@ -4895,6 +4935,8 @@
         }
         closeModals();
         S.vWin = id;
+        S.vHold = S.vHold || {}; S.vHold[id] = Date.now() + 1500;
+        if (mpFollow()) mpSend({ tipo: 'juego_vill', op: 'hold', id: id, s: mbwom.currentScene || 1 });
         let el = document.getElementById('play-vill-win');
         if (!el) {
             el = document.createElement('div'); el.id = 'play-vill-win'; el.className = 'pe-overlay pz-overlay';
@@ -4951,6 +4993,8 @@
     }
     function vWinTick() {                                               // (se vuelve a pintar si cambió algo: otro jugador tradeó, subió de nivel...)
         if (!S.vWin || S.tick % 10) return;
+        S.vHold = S.vHold || {}; S.vHold[S.vWin] = Date.now() + 1500;   // (mientras tradeas, se queda quieto)
+        if (mpFollow() && S.tick % 30 === 0) mpSend({ tipo: 'juego_vill', op: 'hold', id: S.vWin, s: mbwom.currentScene || 1 });   // (y para el que lo mueve: también)
         const m = mbwom.mobs[S.vWin]; if (!isVill(m) || m.dead > 0) { vWinClose(); return; }
         const w = W(); if (Math.hypot(m.x - w.worldX, m.y - w.worldY) > 8) { vWinClose(); return; }   // (te alejaste)
         const V = m.mbweVillager, sig = JSON.stringify([V.lv, V.xp, V.t, V.cured, invCount('topaz'), inv().map(function (q) { return q && q[0] + q[1]; }).join(), !!S.vPend]);
@@ -5397,12 +5441,256 @@
     window.mbwPlay.buildNet = bpNet;
     window.mbwPlay.buildBrowseClosed = bpBrowseClosed;
 
+    // ------------------------------------------------------------------ 🛒 Shop (intercambios entre jugadores)
+    //  Cualquier jugador pone a la venta objetos de su inventario y el precio es OTRO objeto (un trueque): "16 flechas por 2 oro".
+    //  Al ponerlo a la venta, el objeto sale de su inventario y queda guardado en la tienda. Cuando alguien lo compra, paga con
+    //  el objeto del precio y eso le queda guardado al vendedor para que lo recoja (aunque no esté conectado). Si quita su
+    //  oferta, le regresa su objeto. Todo se guarda en el mundo: mbweShop = { l: { id: oferta }, e: { uid: [ganancias] } }.
+    //  En multijugador lo cuida quien lleva la partida (así dos jugadores no compran lo mismo a la vez).
+    const SHOP_MAX = 10;                                                // (ofertas por jugador)
+    function shopTable() { const w = W(); if (!w.mbweShop || typeof w.mbweShop !== 'object') w.mbweShop = {}; const T = w.mbweShop; if (!T.l || typeof T.l !== 'object') T.l = {}; if (!T.e || typeof T.e !== 'object') T.e = {}; return T; }
+    const shopIt = (q) => Array.isArray(q) && typeof q[0] === 'string' && q[0] && q[0] !== 'air' && (q[1] | 0) > 0;
+    function shopGive(it) {                                             // (darme un objeto; lo que no cabe, al suelo)
+        const w = W(), left = addToInventory(it[0], it[1] | 0, it[2] || 0, it[3] || {});
+        if (left > 0) addDrop(it[0], w.worldX, w.worldY, left, it[2] || 0, it[3] || {});
+        hud.dirty = true; invRedraw();
+    }
+    function shopBroadcast() { if (S.mp && !mpFollow()) mpSend({ tipo: 'juego_shop', op: 'all', t: shopTable() }); if (typeof worldDirty !== 'undefined') worldDirty = true; }
+    // ---- lo que hace quien cuida la tienda (yo jugando solo, o el anfitrión)
+    function shopAddOn(l) {
+        const T = shopTable();
+        if (!l || !shopIt(l.it) || !shopIt(l.p) || !l.u) return null;
+        if (Object.keys(T.l).filter(function (k) { return T.l[k].u === l.u; }).length >= SHOP_MAX) return null;
+        const id = 'sh' + Date.now().toString(36) + (Math.random() * 1e5 | 0).toString(36);
+        T.l[id] = { u: String(l.u), n: String(l.n || 'Player').slice(0, 40), it: l.it, p: [String(l.p[0]), Math.max(1, Math.min(64, l.p[1] | 0))], t: Date.now() };
+        shopBroadcast();
+        return id;
+    }
+    function shopBuyOn(id, uid) {                                       // → la oferta (para dársela al comprador) o null
+        const T = shopTable(), L = T.l[id]; if (!L || L.u === uid) return null;
+        delete T.l[id];
+        (T.e[L.u] = T.e[L.u] || []).push([L.p[0], L.p[1], 0, {}]);       // (el pago le queda guardado al vendedor)
+        shopBroadcast();
+        return L;
+    }
+    function shopCancelOn(id, uid, boss) {
+        const T = shopTable(), L = T.l[id]; if (!L || (L.u !== uid && !boss)) return null;
+        delete T.l[id]; shopBroadcast(); return L;
+    }
+    function shopCollectOn(uid) { const T = shopTable(), E = T.e[uid] || []; delete T.e[uid]; if (E.length) shopBroadcast(); return E; }
+    // ---- lo que hago yo (si soy invitado, se lo pido al que cuida la tienda)
+    function shopReq(op, extra) {
+        if (S.shopPend) return false;
+        S.shopPend = { op: op, at: Date.now() };
+        mpSend(Object.assign({ tipo: 'juego_shop', op: op, uid: lockMeUid(), n: myNameNet() }, extra));
+        setTimeout(function () { if (S.shopPend && Date.now() - S.shopPend.at >= 4000) { S.shopPend = null; shopDraw(); } }, 4100);
+        shopDraw();
+        return true;
+    }
+    function shopSell(slot, qty, price) {                               // poner a la venta: qty del objeto en esa casilla, por price [id, n]
+        const L0 = inv(), it = L0[slot]; if (isEmpty(it) || !shopIt(price)) return false;
+        const n = Math.max(1, Math.min(it[1] | 0, qty | 0));
+        const mine = Object.keys(shopTable().l).filter(function (k) { return shopTable().l[k].u === lockMeUid(); }).length;
+        if (mine >= SHOP_MAX) { flashMsg(tr('shop_max', 'You can have up to {n} offers at a time.').replace('{n}', SHOP_MAX)); return false; }
+        const item = [it[0], n, it[2] || 0, JSON.parse(JSON.stringify(it[3] || {}))];
+        it[1] -= n; if (it[1] <= 0) L0[slot] = empty();                 // (sale de mi inventario y queda guardado en la tienda)
+        hud.dirty = true; invRedraw();
+        const l = { u: lockMeUid(), n: myNameNet(), it: item, p: [price[0], price[1] | 0] };
+        if (mpFollow()) { shopReq('add', { l: l }); return true; }
+        if (!shopAddOn(l)) { shopGive(item); return false; }
+        snd('click'); flashMsg('🛒 ' + tr('shop_listed', 'Your offer is in the Shop.'));
+        shopDraw();
+        return true;
+    }
+    function shopBuy(id) {
+        const L = shopTable().l[id]; if (!L) return false;
+        if (L.u === lockMeUid()) return false;
+        if (invCount(L.p[0]) < L.p[1]) { flashMsg(tr('shop_need', 'You do not have what the seller asks for.')); return false; }
+        if (mpFollow()) return shopReq('buy', { id: id });
+        const got = shopBuyOn(id, lockMeUid()); if (!got) return false;
+        invTake(got.p[0], got.p[1]); shopGive(got.it); snd('orb1');
+        flashMsg('🛒 ' + tr('shop_bought', 'You bought it!'));
+        shopDraw();
+        return true;
+    }
+    function shopCancel(id) {
+        if (mpFollow()) return shopReq('cancel', { id: id });
+        const L = shopCancelOn(id, lockMeUid(), modBoss()); if (!L) return false;
+        if (L.u === lockMeUid()) shopGive(L.it);
+        shopDraw(); return true;
+    }
+    function shopCollect() {
+        if (mpFollow()) return shopReq('collect', {});
+        const E = shopCollectOn(lockMeUid()); E.forEach(shopGive); if (E.length) snd('orb1');
+        shopDraw(); return true;
+    }
+    // 🎮 mensajes de la tienda
+    function shopNet(d) {
+        if (!S.playing || !d) return;
+        const me = window.mbwMpPlay && window.mbwMpPlay.myId ? window.mbwMpPlay.myId() : null;
+        if (d.op === 'all') { if (d.t && typeof d.t === 'object') { W().mbweShop = d.t; shopDraw(); } return; }
+        if (d.op === 'ok') {                                            // (soy el que pidió)
+            if (d.a !== me) return;
+            S.shopPend = null;
+            if (d.r === 'buy' && d.L) { if (invCount(d.L.p[0]) >= d.L.p[1]) { invTake(d.L.p[0], d.L.p[1]); shopGive(d.L.it); snd('orb1'); flashMsg('🛒 ' + tr('shop_bought', 'You bought it!')); } }
+            else if (d.r === 'cancel' && d.L) shopGive(d.L.it);
+            else if (d.r === 'collect' && Array.isArray(d.E)) { d.E.forEach(shopGive); if (d.E.length) snd('orb1'); }
+            else if (d.r === 'add') { if (d.fail && d.l) shopGive(d.l.it); else flashMsg('🛒 ' + tr('shop_listed', 'Your offer is in the Shop.')); }
+            else if (d.fail) flashMsg(tr('shop_fail', 'That offer is not available anymore.'));
+            shopDraw();
+            return;
+        }
+        if (mpFollow()) return;                                         // (lo de abajo lo hace quien cuida la tienda)
+        const uid = String(d.uid || ''), reply = function (o) { mpSend(Object.assign({ tipo: 'juego_shop', op: 'ok', a: d.peerId }, o)); };
+        if (d.op === 'add') { const id = shopAddOn(d.l && Object.assign({}, d.l, { u: uid, n: d.n })); reply({ r: 'add', fail: !id, l: d.l }); }
+        else if (d.op === 'buy') { const L = shopBuyOn(String(d.id), uid); reply({ r: 'buy', L: L, fail: !L }); }
+        else if (d.op === 'cancel') { const L = shopCancelOn(String(d.id), uid, false); reply({ r: 'cancel', L: L, fail: !L }); }
+        else if (d.op === 'collect') reply({ r: 'collect', E: shopCollectOn(uid) });
+    }
+    // ---- la ventana: Comprar / Vender / Mis ventas
+    function shopOpen(tab) {
+        if (!S.playing || !modOn('shop')) return false;
+        closeModals();
+        S.shop = { tab: tab || (S.shop && S.shop.tab) || 'buy', slot: null, qty: 1, price: null, pq: 1, q: '' };
+        let el = document.getElementById('play-shop');
+        if (!el) {
+            el = document.createElement('div'); el.id = 'play-shop'; el.className = 'pe-overlay pz-overlay';
+            el.addEventListener('pointerdown', function (e) { e.stopPropagation(); if (e.target === el) shopClose(); });
+            el.addEventListener('click', function (e) { e.stopPropagation(); });
+            el.addEventListener('keydown', function (e) { e.stopPropagation(); });
+            document.body.appendChild(el);
+        }
+        el.style.display = 'flex';
+        shopDraw();
+        return true;
+    }
+    function shopClose() { S.shop = null; S.shopPend = null; const el = document.getElementById('play-shop'); if (el) el.style.display = 'none'; hud.dirty = true; }
+    let SHOP_ITEMS = null;
+    function shopItemList() {                                           // (todos los objetos del juego, para elegir el precio)
+        if (SHOP_ITEMS) return SHOP_ITEMS;
+        const I = (window.MB_GAME && window.MB_GAME.identifiers) || {}, seen = {}, out = [];
+        Object.keys(I).forEach(function (k) { const v = I[k]; const id = v && v[0]; if (!id || seen[id] || id === 'air') return; seen[id] = 1; out.push([id, itemDisplayName([id, 1, 0, {}]) || k]); });
+        out.sort(function (a, b) { return a[1].localeCompare(b[1]); });
+        return (SHOP_ITEMS = out);
+    }
+    function shopDraw() {
+        const el = document.getElementById('play-shop'); if (!el || !S.shop) return;
+        const T = shopTable(), uid = lockMeUid(), sh = S.shop;
+        const mk = function (tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+        const cell = function (it, big) { const c = mk('span', 'ps-cell' + (big ? ' big' : '')); c.appendChild(vIcon(it[0], it[3] || {})); if ((it[1] | 0) > 1) c.appendChild(mk('b', null, String(it[1]))); c.title = itemDisplayName([it[0], it[1], 0, it[3] || {}]); return c; };
+        el.textContent = '';
+        const box = mk('div', 'pe-box pz-box sh-box'); el.appendChild(box);
+        const head = mk('div', 'pe-head'); head.appendChild(mk('span', 'pe-title', '🛒 ' + tr('shop_title', 'Shop')));
+        const x = mk('button', 'pe-x', '✕'); x.type = 'button'; x.addEventListener('click', shopClose); head.appendChild(x); box.appendChild(head);
+        const tabs = mk('div', 'sh-tabs');
+        const mine = Object.keys(T.l).filter(function (k) { return T.l[k].u === uid; }), earn = T.e[uid] || [];
+        [['buy', tr('shop_tab_buy', 'Buy')], ['sell', tr('shop_tab_sell', 'Sell')], ['mine', tr('shop_tab_mine', 'My offers') + (earn.length ? ' (' + earn.length + ' ✦)' : '')]].forEach(function (q) {
+            const b = mk('button', 'sh-tab' + (sh.tab === q[0] ? ' on' : ''), q[1]); b.type = 'button';
+            b.addEventListener('click', function () { sh.tab = q[0]; shopDraw(); }); tabs.appendChild(b);
+        });
+        box.appendChild(tabs);
+        const body = mk('div', 'sh-body'); box.appendChild(body);
+        if (S.shopPend) body.appendChild(mk('div', 'sh-wait', '…'));
+        if (sh.tab === 'buy') {
+            const ids = Object.keys(T.l).sort(function (a, b) { return T.l[b].t - T.l[a].t; });
+            if (!ids.length) body.appendChild(mk('div', 'sh-empty', tr('shop_empty', 'Nothing for sale yet. Put something on sale in the "Sell" tab!')));
+            ids.forEach(function (id) {
+                const L = T.l[id], r = mk('div', 'sh-row');
+                r.appendChild(cell(L.it, true));
+                const info = mk('div', 'sh-info'); info.appendChild(mk('b', null, itemDisplayName(L.it))); info.appendChild(mk('span', null, tr('shop_by', 'by {name}').replace('{name}', L.n))); r.appendChild(info);
+                r.appendChild(mk('span', 'sh-for', tr('shop_for', 'for')));
+                r.appendChild(cell([L.p[0], L.p[1], 0, {}]));
+                const own = L.u === uid, can = !own && invCount(L.p[0]) >= L.p[1];
+                const b = mk('button', 'pz-buy' + (can ? '' : ' no'), own ? tr('shop_yours', 'Yours') : tr('shop_buy', 'Buy')); b.type = 'button'; b.disabled = !can || !!S.shopPend;
+                if (!own && !can) b.title = tr('shop_need', 'You do not have what the seller asks for.');
+                b.addEventListener('click', function () { shopBuy(id); });
+                r.appendChild(b); body.appendChild(r);
+            });
+        } else if (sh.tab === 'sell') {
+            const wrap = mk('div', 'sh-sell');
+            // 1) qué vendes: una casilla de tu inventario
+            const left = mk('div', 'sh-col');
+            left.appendChild(mk('div', 'sh-lbl', '1 · ' + tr('shop_pick_item', 'Choose what you sell (your inventory)')));
+            const g = mk('div', 'sh-inv');
+            inv().forEach(function (it, i) {
+                if (i >= 36) return;
+                const s = mk('button', 'sh-slot' + (sh.slot === i ? ' on' : '')); s.type = 'button';
+                if (!isEmpty(it)) { s.appendChild(vIcon(it[0], it[3] || {})); if ((it[1] | 0) > 1) s.appendChild(mk('b', null, String(it[1]))); s.title = itemDisplayName(it); }
+                else s.disabled = true;
+                s.addEventListener('click', function () { sh.slot = i; sh.qty = inv()[i][1] | 0; shopDraw(); });
+                g.appendChild(s);
+            });
+            left.appendChild(g);
+            const sel = sh.slot != null ? inv()[sh.slot] : null;
+            if (sel && !isEmpty(sel)) {
+                const qr = mk('div', 'sh-qty'); qr.appendChild(mk('span', null, tr('shop_qty', 'How many') + ':'));
+                const minus = mk('button', 'sh-step', '−'), plus = mk('button', 'sh-step', '+'), val = mk('b', null, String(sh.qty));
+                minus.type = plus.type = 'button';
+                minus.addEventListener('click', function () { sh.qty = Math.max(1, sh.qty - 1); shopDraw(); });
+                plus.addEventListener('click', function () { sh.qty = Math.min(sel[1] | 0, sh.qty + 1); shopDraw(); });
+                qr.appendChild(minus); qr.appendChild(val); qr.appendChild(plus); left.appendChild(qr);
+            }
+            // 2) el precio: otro objeto (se busca por nombre)
+            const right = mk('div', 'sh-col');
+            right.appendChild(mk('div', 'sh-lbl', '2 · ' + tr('shop_pick_price', 'Choose the price (another item)')));
+            const q = mk('input', 'sh-search'); q.type = 'search'; q.placeholder = tr('shop_search', 'Search an item...'); q.value = sh.q || '';
+            right.appendChild(q);
+            const res = mk('div', 'sh-items'); right.appendChild(res);
+            const fill = function () {
+                res.textContent = '';
+                const t = (q.value || '').trim().toLowerCase();
+                shopItemList().filter(function (p) { return !t || p[1].toLowerCase().indexOf(t) >= 0 || p[0].toLowerCase() === t; }).slice(0, 48).forEach(function (p) {
+                    const b = mk('button', 'sh-slot' + (sh.price === p[0] ? ' on' : '')); b.type = 'button'; b.title = p[1]; b.appendChild(vIcon(p[0], {}));
+                    b.addEventListener('click', function () { sh.price = p[0]; sh.q = q.value; shopDraw(); });
+                    res.appendChild(b);
+                });
+            };
+            q.addEventListener('input', function () { sh.q = q.value; fill(); });
+            fill();
+            if (sh.price) {
+                const pr = mk('div', 'sh-qty'); pr.appendChild(mk('span', null, itemDisplayName([sh.price, 1, 0, {}]) + ' x'));
+                const minus = mk('button', 'sh-step', '−'), plus = mk('button', 'sh-step', '+'), val = mk('b', null, String(sh.pq));
+                minus.type = plus.type = 'button';
+                minus.addEventListener('click', function () { sh.pq = Math.max(1, sh.pq - 1); shopDraw(); });
+                plus.addEventListener('click', function () { sh.pq = Math.min(64, sh.pq + 1); shopDraw(); });
+                pr.appendChild(minus); pr.appendChild(val); pr.appendChild(plus); right.appendChild(pr);
+            }
+            wrap.appendChild(left); wrap.appendChild(right); body.appendChild(wrap);
+            // resumen + botón
+            const sum = mk('div', 'sh-sum');
+            if (sel && !isEmpty(sel) && sh.price) { sum.appendChild(cell([sel[0], sh.qty, 0, sel[3] || {}], true)); sum.appendChild(mk('span', 'sh-for', tr('shop_for', 'for'))); sum.appendChild(cell([sh.price, sh.pq, 0, {}], true)); }
+            const ok = mk('button', 'pz-buy sh-go', tr('shop_put', 'Put on sale')); ok.type = 'button'; ok.disabled = !(sel && !isEmpty(sel) && sh.price) || !!S.shopPend;
+            ok.addEventListener('click', function () { if (shopSell(sh.slot, sh.qty, [sh.price, sh.pq])) { sh.slot = null; sh.tab = 'mine'; shopDraw(); } });
+            sum.appendChild(ok); body.appendChild(sum);
+            setTimeout(function () { if (document.activeElement !== q && sh.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 0);
+        } else {
+            if (earn.length) {
+                const er = mk('div', 'sh-earn'); er.appendChild(mk('b', null, '✦ ' + tr('shop_earned', 'You were paid:')));
+                earn.forEach(function (it) { er.appendChild(cell(it)); });
+                const cb = mk('button', 'pz-buy', tr('shop_collect', 'Collect')); cb.type = 'button'; cb.disabled = !!S.shopPend; cb.addEventListener('click', shopCollect); er.appendChild(cb);
+                body.appendChild(er);
+            }
+            if (!mine.length) body.appendChild(mk('div', 'sh-empty', tr('shop_no_mine', 'You have nothing on sale.')));
+            mine.forEach(function (id) {
+                const L = T.l[id], r = mk('div', 'sh-row');
+                r.appendChild(cell(L.it, true)); r.appendChild(mk('span', 'sh-for', tr('shop_for', 'for'))); r.appendChild(cell([L.p[0], L.p[1], 0, {}]));
+                r.appendChild(mk('div', 'sh-info'));
+                const b = mk('button', 'pz-buy sh-cancel', tr('shop_cancel', 'Take back')); b.type = 'button'; b.disabled = !!S.shopPend; b.addEventListener('click', function () { shopCancel(id); });
+                r.appendChild(b); body.appendChild(r);
+            });
+            body.appendChild(mk('div', 'sh-note', tr('shop_mine_note', 'Up to {n} offers. When someone buys, what they paid waits here for you.').replace('{n}', SHOP_MAX)));
+        }
+    }
+    window.mbwPlay.shopNet = shopNet;
+
     window.mbwPlay.mods = {
         list: function () { return MODS.map(function (m) { return { id: m.id, icon: m.icon, name: tr(m.name[0], m.name[1]), desc: tr(m.desc[0], m.desc[1]), on: modOn(m.id) }; }); },
         on: modOn, set: setMod, canEdit: modBoss,
         zoneShop: zoneShopOpen, zones: function () { return JSON.parse(JSON.stringify(zoneTable())); }, fuelOf: fuelOf,
         scanPick: scanPickOpen, scan: function (id) { if (id !== undefined) scanSet(id); return { ore: S.scan, hits: (S.scanHits || []).map(function (h) { return [h[0], h[1]]; }) }; },
         thirst: function (v) { if (v != null) { W().mbweThirst = Number(v); hud.dirty = true; } return thirstVal(); }, dmgNums: function () { return DN.list.map(function (d) { return d.n; }); },
+        hbDrawn: function () { return (S.hbDrawn || []).slice(); }, pickBlock: function () { return pickBlock(); },
+        shop: { open: shopOpen, close: shopClose, sell: function (a, b, c) { return shopSell(a, b, c); }, buy: function (id) { return shopBuy(id); }, cancel: function (id) { return shopCancel(id); }, collect: function () { return shopCollect(); }, table: function () { return shopTable(); } },
         partner: chestPartner, villTrade: vTrade, villOpen: vWinOpen, villThink: function (id) { const m = mbwom.mobs[id]; if (isVill(m)) vThink(id, m); }, villBreed: function () { const t = S.tick; S.tick = FPS * 20 + 7 - (FPS * 20) * 0; try { vBreedTick(); } finally { S.tick = t; } }, replantTick: function () { S.replant && S.replant.forEach(function (r) { r.at = 0; }); tickReplant(); }
     };
     window.mbwPlay.villNet = vNet;                                    // 🎮 (scripts/mp-play.js: juego_vill)
@@ -5614,21 +5902,42 @@
         if (id && id !== 'air') { const p = Math.round(sz * .14); c2.drawImage(iconFor(id), Math.round(cx - sz / 2) + p, Math.round(bottom - sz) + p, sz - 2 * p, sz - 2 * p); }
         c2.globalAlpha = 1;
     }
+    // ❤ (mod Health Bars) la vida solo se ve del que señalas con el mouse y, por 3 segundos, de los que golpeaste
+    const HB_MS = 3000;
+    function hbMark(k) { S.hbHit = S.hbHit || {}; S.hbHit[k] = Date.now(); }
+    function hbAlpha(k, hover, now) {                                   // 0 = no se ve; 1 = se ve (se desvanece al final de los 3 s)
+        if (hover) return 1;
+        const t = S.hbHit && S.hbHit[k]; if (!t) return 0;
+        const dt = now - t; if (dt > HB_MS) { delete S.hbHit[k]; return 0; }
+        return Math.min(1, (HB_MS - dt) / 400);
+    }
+    function hbHover() {                                                // (qué mob / qué jugador está bajo el mouse)
+        if (document.body.classList.contains('is-touch')) return { m: null, r: null };
+        const mw = mouseWorld(); let m = null, r = null;
+        try { if (typeof window.findMobAt === 'function') { const h = window.findMobAt(mw.x, mw.y); if (h && mbwom.mobs[h.key] && !(mbwom.mobs[h.key].dead > 0)) m = h.key; } } catch (e) { /* nada */ }
+        if (S.mp && window.mbwMpPlay) { const R = window.mbwMpPlay.remotes || {}, gy = -mw.y; for (const k in R) { const b = plBounds(RP + k); if (b && mw.x >= b.l && mw.x <= b.r && gy >= b.t && gy <= b.b) { r = k; break; } } }
+        return { m: m, r: r };
+    }
     function drawBars(c2) {
         const hs = iconSet(heartImg), fs2 = iconSet(foodImg);
         const ts = tileSize, sz = Math.max(6, Math.round(ts * .24)), now = Date.now();
         const vx0 = camera.x - 2, vx1 = camera.x + canvas.width / ts + 2;
+        const HB = modOn('healthbars'), hov = HB ? hbHover() : { m: null, r: null };
+        S.hbDrawn = [];
         c2.imageSmoothingEnabled = false;
         // los mobs
-        if (hs) for (const id in mbwom.mobs) {
+        if (hs && HB) for (const id in mbwom.mobs) {
             const m = mbwom.mobs[id];
             if (!m || !m.type || m.dead > 0 || m.x < vx0 || m.x > vx1) continue;
+            const al = hbAlpha('m' + id, hov.m === id, now); if (!al) continue;
+            c2.globalAlpha = al; S.hbDrawn.push('m' + id);
             const mx = maxHealth(m), hp = Math.max(0, Math.min(mx, Number(m.health)));
             if (!isFinite(hp)) continue;
             // arriba del dibujo del mob y de su nombre (main.js drawMobs: el nombre va 8 px arriba del dibujo)
             let dh = 2; try { if (typeof getMobDrawInfo === 'function') dh = getMobDrawInfo(m, true).h || 2; } catch (e) { /* nada */ }
             const top = toScreen(m.x, m.y).y - dh * ts;
             iconRows(c2, hs, hp, mx, (m.x - camera.x) * ts, top - (window.hideMobNames ? 4 : 22), sz);
+            c2.globalAlpha = 1;
         }
         // los otros jugadores: vida y hambre arriba de su nombre (en supervivencia y aventura), y su casilla al cambiarla
         const fsN = Math.max(10, Math.round(ts * .42)), ph = ts * 2;
@@ -5639,9 +5948,12 @@
                 const pos = MP.posOf ? MP.posOf(k) : { x: r.tx, y: r.ty };
                 const sx = (pos.x - camera.x) * ts, feet = canvas.height - (-pos.y - camera.y) * ts;
                 let bottom = feet - ph - fsN - 11;
-                if ((r.gm == 0 || r.gm == 2) && hs && isFinite(Number(r.hp))) {
+                const al = HB ? hbAlpha('r' + k, hov.r === k, now) : 0;
+                if (al && (r.gm == 0 || r.gm == 2) && hs && isFinite(Number(r.hp))) {
+                    c2.globalAlpha = al; S.hbDrawn.push('r' + k + (isFinite(Number(r.fd)) ? '+food' : ''));
                     bottom -= iconRows(c2, hs, Number(r.hp), 20, sx, bottom, sz) + 2;
                     if (fs2 && isFinite(Number(r.fd))) bottom -= iconRows(c2, fs2, Number(r.fd) / 50, 20, sx, bottom, sz) + 2;
+                    c2.globalAlpha = 1;
                 }
                 if (r.selT && now - r.selT < 1500) slotBox(c2, r.it, sx, bottom - 2, Math.round(ts * .7), Math.min(1, (1500 - (now - r.selT)) / 400));
             });
@@ -6467,7 +6779,7 @@
             el.innerHTML =
                 // (lo de la cámara: viñeta, ⏸ y 💬, coordenadas, efectos y el morado del portal van DENTRO del recuadro de la cámara)
                 '<div class="ph-area"><div class="ph-vig"></div><div class="ph-portal"></div><div class="ph-bp" style="display:none"></div>' +
-                '<div class="ph-top"><div class="ph-topbtns"><button type="button" class="ph-bp-btn" aria-label="Build This" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-scan-btn" aria-label="Ore Scanner" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-zone-btn" aria-label="My Zone" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-marks-btn" aria-label="Markers">⭐</button><button type="button" class="ph-gear" aria-label="Menu">⚙</button></div><div class="ph-msg"></div><div class="ph-scan-lbl" style="display:none"></div></div>' +
+                '<div class="ph-top"><div class="ph-topbtns"><span class="ph-modbtns"><button type="button" class="ph-shop-btn" aria-label="Shop" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-bp-btn" aria-label="Build This" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-scan-btn" aria-label="Ore Scanner" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-zone-btn" aria-label="My Zone" style="display:none"><canvas width="16" height="16"></canvas></button></span><button type="button" class="ph-marks-btn" aria-label="Markers">⭐</button><button type="button" class="ph-gear" aria-label="Menu">⚙</button></div><div class="ph-msg"></div><div class="ph-scan-lbl" style="display:none"></div></div>' +
                 '<div class="ph-marks" style="display:none"></div><div class="ph-ptab" style="display:none"></div>' +
                 '<button type="button" class="ph-chat-btn"><img src="assets/chat.png" alt=""></button><div class="ph-coords"></div><div class="ph-fps"></div><div class="ph-effects"></div></div>' +
                 '<div class="ph-bars"><div class="ph-left"><div class="ph-armor"></div><div class="ph-hearts"></div></div><div class="ph-right"><div class="ph-air"></div><div class="ph-thirst"></div><div class="ph-food"></div></div></div>' +
@@ -6492,6 +6804,9 @@
             el.querySelector('.ph-zone-btn').addEventListener('click', function (e) { e.stopPropagation(); zoneShopOpen(); });   // 🛡 tienda de My Zone
             el.querySelector('.ph-scan-btn').addEventListener('click', function (e) { e.stopPropagation(); scanPickOpen(); });   // 🔍 Ore Scanner
             el.querySelector('.ph-bp-btn').addEventListener('click', function (e) { e.stopPropagation(); bpBrowse(); });   // 🏗 Build This
+            el.querySelector('.ph-shop-btn').addEventListener('click', function (e) { e.stopPropagation(); shopOpen(); });   // 🛒 Shop
+            document.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch') S.mouseAny = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true, capture: true });   // (el mouse sobre los botones también cuenta)
+            // (los botones de los mods solo aparecen cuando el mouse se acerca a esa esquina; el de Menú siempre se ve)
             ['pointerdown', 'mousedown', 'touchstart', 'click', 'wheel'].forEach(function (n) { el.querySelector('.ph-marks').addEventListener(n, function (e) { e.stopPropagation(); }); });
             joystick(el.querySelector('.ph-joy'));
             el.querySelectorAll('[data-k]').forEach(function (b) {
@@ -6545,6 +6860,17 @@
             co.style.display = OPTS.coords ? 'block' : 'none';
             const zb = ar.querySelector('.ph-zone-btn'), zon = modOn('myzone');   // 🛡 (mod My Zone) el botón de la tienda
             if (zb && (zb.style.display !== 'none') !== zon) { zb.style.display = zon ? '' : 'none'; if (zon) { const g = zb.querySelector('canvas').getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 16, 16); g.drawImage(iconFor('b', {}), 0, 0, 16, 16); } zb.title = tr('zone_shop', 'My Zone · Shop'); }
+            {   // 🧩 los botones de los mods solo aparecen con el mouse cerca de esa esquina (el ⚙ Menú siempre se ve)
+                const mb = ar.querySelector('.ph-modbtns'), tb = ar.querySelector('.ph-topbtns');
+                const MA = (S.mouseAny && (!S.mouse || (S.mouseAny.t || 0) >= (S.mouseT || 0))) ? S.mouseAny : S.mouse;
+                if (mb && tb && MA && isFinite(MA.x)) {
+                    const r = tb.getBoundingClientRect(), pad = 110, mx = MA.x, my = MA.y;
+                    const near = mx >= r.left - pad && mx <= r.right + pad && my >= r.top - pad && my <= r.bottom + pad;
+                    if (mb.classList.contains('near') !== near) mb.classList.toggle('near', near);
+                }
+            }
+            const shb = ar.querySelector('.ph-shop-btn'), shon = modOn('shop');   // 🛒 (mod Shop) el botón
+            if (shb && (shb.style.display !== 'none') !== shon) { shb.style.display = shon ? '' : 'none'; if (shon) { const g = shb.querySelector('canvas').getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 16, 16); g.drawImage(iconFor('gi', {}), 0, 0, 16, 16); } shb.title = tr('shop_title', 'Shop'); }
             const bb = ar.querySelector('.ph-bp-btn'), bon = modOn('buildthis');   // 🏗 (mod Build This) el botón y el cuadrito de materiales
             if (bb && (bb.style.display !== 'none') !== bon) { bb.style.display = bon ? '' : 'none'; if (bon) { const g = bb.querySelector('canvas').getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 16, 16); g.drawImage(iconFor('craft', {}), 0, 0, 16, 16); } bb.title = tr('bp_btn_tip', 'Build This: choose a structure to build'); }
             if (S.tick % 6 === 0 || !bon) bpPanel();
@@ -7101,6 +7427,7 @@
         const dg = /^Digit([1-9])$/.exec(e.code);
         if (dg) { w.selectedInventoryItem = +dg[1] - 1; hud.dirty = true; }
         if (e.code === 'KeyR' && oldStyle() && !e.repeat) { S.touchMode = S.touchMode === 'mine' ? 'place' : 'mine'; hud.dirty = true; }   // ⛏ / 🧱 (Old Style)
+        if (e.code === 'KeyC' && w.gamemode == 1 && !(w.dead > 0) && !e.repeat) { pickBlock(); return; }   // 🎯 (creativo) C: copiar el bloque del mouse a la casilla seleccionada
         if (e.code === 'KeyQ' && !(w.dead > 0)) {                    // tirar el objeto
             const it = selItem();
             if (it) { addDrop(it[0], w.worldX + (S.p.xScale < 0 ? 1.2 : -1.2), w.worldY - 1.2, 1, it[2], it[3]); S.drops[S.drops.length - 1].age = -40; reduceSelected(1); }
@@ -7120,7 +7447,7 @@
         const cv = document.getElementById('canvas');
         if (!cv) return;
         if (e.type === 'pointermove' || e.type === 'mousemove') {
-            S.mouse.x = e.clientX; S.mouse.y = e.clientY;
+            S.mouse.x = e.clientX; S.mouse.y = e.clientY; S.mouseT = performance.now();
             const r = cv.getBoundingClientRect();
             S.mouse.inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
             if (onCanvas(e)) e.stopImmediatePropagation();
@@ -7246,7 +7573,9 @@
         // arena y grava cerca: se revisan para que caigan si no tienen nada abajo
         const x0 = Math.max(0, Math.floor(px) - 60), x1 = Math.floor(px) + 60;
         for (let x = x0; x <= x1; x++) { const col = mbwom.scene[x]; if (!col) continue; for (let y = 0; y < col.length; y++) if (col[y] === 'sd' || col[y] === 'gv') S.sandCheck.set(x + ',' + y, 2); }
-        S.playing = true; S.mp = mpMode; S.openBoxAt = null; S.openBoxAt2 = null; S.replant = null; S.scanHits = null; dnReset(); S.ride = null; try { if (window.mbwAch) window.mbwAch.start(); } catch (e) { /* nada */ }
+        S.playing = true; S.mp = mpMode; S.openBoxAt = null; S.openBoxAt2 = null; S.replant = null; S.scanHits = null; dnReset();
+        S.deathPos = null;
+        try { const D0 = W().mbweDeaths, dr = D0 && D0[lockMeUid()]; if (dr && isFinite(Number(dr.x)) && isFinite(Number(dr.y))) S.deathPos = { x: Number(dr.x), y: -Number(dr.y), s: Number(dr.s) || 1, v: !!dr.v }; } catch (e) { /* nada */ }   // 💀 (/back después de recargar: la última muerte guardada en el mundo) S.ride = null; try { if (window.mbwAch) window.mbwAch.start(); } catch (e) { /* nada */ }
         S.ride = null; S.bob = null; S.sleep = null; S.fires = new Set();
         window.mbwPlaying = true;
         document.body.classList.add('mbw-playing');
@@ -7293,6 +7622,7 @@
         if (S.zshop) zoneShopClose();
         if (S.scanPick) scanPickClose();
         if (S.vWin) vWinClose();
+        if (S.shop) shopClose();
         if (bpBrowsing() && typeof window.closeModal === 'function') window.closeModal('structures-modal');
         const m = document.getElementById('inventory-modal');
         if (m && m.style.display === 'block' && typeof toggleInventory === 'function') { try { toggleInventory(); } catch (e) { m.style.display = 'none'; } }

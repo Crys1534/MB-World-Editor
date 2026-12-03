@@ -209,7 +209,40 @@
         flush();
         if (M.role === 'host' || M.sceneLead()) sendMobs();
         const now = Date.now();
-        Object.keys(M.remotes).forEach(function (k) { if (now - M.remotes[k].t > STALE_MS) delete M.remotes[k]; });
+        Object.keys(M.remotes).forEach(function (k) { if (now - M.remotes[k].t > STALE_MS) { ghostSave(M.remotes[k]); delete M.remotes[k]; } });
+    }
+    // 👻 cuando un jugador se desconecta, su skin se queda quieta donde estaba (con su nombre y "desconectado"). Solo la ve el
+    //    anfitrión / dueño del servidor. Se guarda en el mundo (mbweOffline) y se quita sola cuando ese jugador vuelve a entrar.
+    function ghostSave(r) {
+        if (!amHost() || !r || !r.name || typeof mbwom === 'undefined' || !mbwom.world) return;
+        if (!isFinite(Number(r.tx)) || !isFinite(Number(r.ty))) return;
+        const w = mbwom.world; if (!w.mbweOffline || typeof w.mbweOffline !== 'object') w.mbweOffline = {};
+        w.mbweOffline[r.uid || ('n:' + r.name)] = { n: String(r.name).slice(0, 40), x: Number(r.tx), y: Number(r.ty), s: r.s || 1, sk: r.sk || null, fl: r.fl ? 1 : 0, ar: r.ar || null, t: Date.now() };
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+    }
+    function drawGhosts(c2, frank) {
+        const w = mbwom.world, G = w && w.mbweOffline; if (!G || typeof G !== 'object' || !amHost()) return;
+        const on = {}; Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; if (r.uid) on[r.uid] = 1; if (r.name) on['n:' + r.name] = 1; });
+        const sc = curScene(), pw = tileSize * 16 / 11, ph = tileSize * 2;
+        Object.keys(G).forEach(function (k) {
+            const g = G[k];
+            if (on[k] || (g && on['n:' + g.n])) { delete G[k]; return; }    // (volvió a entrar)
+            if (!g || (g.s || 1) !== sc) return;
+            const sx = (g.x - camera.x) * tileSize, sy = canvas.height - (-g.y - camera.y) * tileSize;
+            if (sx < -pw * 2 || sx > canvas.width + pw * 2 || sy < -ph || sy > canvas.height + ph * 2) return;
+            c2.save(); c2.imageSmoothingEnabled = false; c2.translate(sx, sy);
+            c2.save(); if (g.fl) c2.scale(-1, 1); c2.globalAlpha = .55;
+            const sk = g.sk && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(g.sk) : null, sheet = sk || frank;
+            if (window.mbwPlay && window.mbwPlay.frameOf) c2.drawImage(window.mbwPlay.frameOf(sheet, 0), 0, 0, 16, 22, -pw / 2, -ph, pw, ph); else c2.drawImage(sheet, 0, 0, 16, 22, -pw / 2, -ph, pw, ph);
+            if (g.ar && typeof drawMobArmorOverlay === 'function') { try { drawMobArmorOverlay(c2, { armor: g.ar.map(function (q) { if (!q) return ['air', 0, 0, {}]; const ex = {}; if (q[1] != null) { ex.type = q[1]; ex.color = q[1]; } return { id: q[0], extras: ex }; }) }, -pw / 2, -ph, pw, ph, 0); } catch (e) { /* nada */ } }
+            c2.restore();
+            const fs = Math.max(10, Math.round(tileSize * 0.42)), txt = g.n + ' · ' + tr('mpplay_offline', 'offline');
+            c2.font = 'bold ' + fs + 'px Arial, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'bottom';
+            const tw = c2.measureText(txt).width;
+            c2.fillStyle = 'rgba(0,0,0,0.45)'; c2.fillRect(-tw / 2 - 4, -ph - fs - 8, tw + 8, fs + 5);
+            c2.fillStyle = '#c9c9c9'; c2.fillText(txt, 0, -ph - 5);
+            c2.restore();
+        });
     }
     function promoteToHost() { becomeLeader(tr('mpplay_now_host', 'The host left: you are the host now and the game goes on')); }
     // ahora YO llevo la partida: mobs, objetos del suelo, los datos de los jugadores, lo que cambió (para los que entran tarde)
@@ -409,6 +442,7 @@
         }
         if (t === 'juego_salir') {
             const r = M.remotes[d.peerId];
+            ghostSave(r);                                                // 👻 (anfitrión) su skin se queda donde estaba
             if (M.on && r) sysSay('← ' + tr('mpplay_left', '{name} left the game').replace('{name}', r.name || 'Player'));
             delete M.remotes[d.peerId]; if (typeof worldDirty !== 'undefined') worldDirty = true; return;
         }
@@ -429,13 +463,14 @@
         if (t === 'juego_candado') { if (d.peerId !== myPeer() && window.mbwPlay.net && window.mbwPlay.net.lock) window.mbwPlay.net.lock(d); return; }   // 🔒
         if (t === 'juego_candados') { if (window.mbwPlay.net && window.mbwPlay.net.locks) window.mbwPlay.net.locks(d.t); return; }
         if (t === 'juego_zona') { if (d.peerId !== myPeer() && window.mbwPlay.net && window.mbwPlay.net.zone) window.mbwPlay.net.zone(d); return; }   // 🛡
+        if (t === 'juego_shop') { if (d.peerId !== myPeer() && window.mbwPlay.shopNet) window.mbwPlay.shopNet(d); return; }   // 🛒 (mod Shop)
         if (t === 'juego_build') { if (d.peerId !== myPeer() && window.mbwPlay.buildNet) window.mbwPlay.buildNet(d); return; }   // 🏗 (mod Build This)
         if (t === 'juego_clear') { if (d.peerId !== myPeer() && window.mbwPlay.clearDrops) window.mbwPlay.clearDrops(true); return; }   // 🧹 /clear
         if (t === 'juego_zonas') { if (window.mbwPlay.net && window.mbwPlay.net.zones) window.mbwPlay.net.zones(d.t); return; }
         if (t === 'juego_tiro') { if (d.peerId !== myPeer() && window.mbwPlay && window.mbwPlay.net && window.mbwPlay.net.shot) window.mbwPlay.net.shot(d); return; }   // 🏹 lo que tiró otro (solo se ve)
         if (t === 'juego_emote') { const r = M.remotes[d.peerId]; if (r && window.customEmotes && window.customEmotes[d.e]) { r.emote = { e: String(d.e), t: Date.now() }; if (typeof worldDirty !== 'undefined') worldDirty = true; } return; }   // 😀
         if (t === 'juego_bloques' || t === 'juego_cambios') { applyBlocks(Number(d.s) || 1, d.c); return; }
-        if (t === 'juego_pedir' && M.role === 'host') { if (window.mbwAch) { window.mbwAch.apply(d.uid, d.autor, null); sendTo(d.peerId, { tipo: 'juego_logros', t: window.mbwAch.table() }); } sendChangesTo(d.peerId); try { if (window.mbwPlay.net && window.mbwPlay.net.lockTable) sendTo(d.peerId, { tipo: 'juego_candados', t: window.mbwPlay.net.lockTable() }); if (window.mbwPlay.net && window.mbwPlay.net.zoneTable) sendTo(d.peerId, { tipo: 'juego_zonas', t: window.mbwPlay.net.zoneTable() }); if (mbwom.world && mbwom.world.mbweBuilds) sendTo(d.peerId, { tipo: 'juego_build', op: 'all', t: mbwom.world.mbweBuilds, peerId: myPeer() }); sendTo(d.peerId, { tipo: 'juego_mods', m: curMods(), peerId: myPeer() }); } catch (e) { /* nada */ } sendMobListTo(d.peerId); sendDropsTo(d.peerId); sendPlayerTo(d.peerId, d.uid, d.autor); return; }
+        if (t === 'juego_pedir' && M.role === 'host') { if (window.mbwAch) { window.mbwAch.apply(d.uid, d.autor, null); sendTo(d.peerId, { tipo: 'juego_logros', t: window.mbwAch.table() }); } sendChangesTo(d.peerId); try { if (window.mbwPlay.net && window.mbwPlay.net.lockTable) sendTo(d.peerId, { tipo: 'juego_candados', t: window.mbwPlay.net.lockTable() }); if (window.mbwPlay.net && window.mbwPlay.net.zoneTable) sendTo(d.peerId, { tipo: 'juego_zonas', t: window.mbwPlay.net.zoneTable() }); if (mbwom.world && mbwom.world.mbweBuilds) sendTo(d.peerId, { tipo: 'juego_build', op: 'all', t: mbwom.world.mbweBuilds, peerId: myPeer() }); if (mbwom.world && mbwom.world.mbweShop) sendTo(d.peerId, { tipo: 'juego_shop', op: 'all', t: mbwom.world.mbweShop, peerId: myPeer() }); sendTo(d.peerId, { tipo: 'juego_mods', m: curMods(), peerId: myPeer() }); } catch (e) { /* nada */ } sendMobListTo(d.peerId); sendDropsTo(d.peerId); sendPlayerTo(d.peerId, d.uid, d.autor); return; }
         if (t === 'juego_tuyo') { if (M.skipMine) M.skipMine = false; else if (M.role === 'guest' && !M.roomHostAtStart && window.mbwPlay.net && window.mbwPlay.net.loadMine) window.mbwPlay.net.loadMine(d.data, d.spawn, d.gm0); M.guestCmds = !!d.cmds; return; }
         if (t === 'juego_logro') { if (window.mbwAch) window.mbwAch.apply(d.uid, d.n, d.i, d.t); return; }                       // 🏆 otro jugador ganó un logro
         if (t === 'juego_logro_dar') { if (d.a === myPeer() && window.mbwAch) window.mbwAch.unlock(Number(d.i)); return; }         // 🏆 maté un mob del anfitrión
@@ -457,6 +492,7 @@
         if (t === 'juego_cmd') { if (d.a === myPeer() && N.cmd) N.cmd(d); return; }   // 👑 el anfitrión (o Crystal) usó un comando sobre mí
         if (t === 'juego_muerte') {
             if (d.peerId === myPeer()) return;
+            if (window.mbwPlay && window.mbwPlay.deathNet) window.mbwPlay.deathNet(d);   // 💀 (dónde murió: se guarda en el mundo)
             const msg = d.por ? tr('mpplay_death_by', '{name} was defeated by {by}').replace('{name}', String(d.autor || 'Player')).replace('{by}', String(d.por))
                 : tr('mpplay_death', '{name} died').replace('{name}', String(d.autor || 'Player'));
             N.say('💀 ' + msg); N.flash('💀 ' + msg);
@@ -619,10 +655,11 @@
     // ------------------------------------------------------------------ dibujar a los demás (play-mode.js lo llama en cada cuadro)
     M.draw = function () {
         if (!M.on) return;
-        const ids = Object.keys(M.remotes); if (!ids.length) return;
         const frank = window.mbwPlay && window.mbwPlay.frank;
         const c2 = window.ctx || (typeof ctx !== 'undefined' ? ctx : null);
         if (!c2 || !frank || !(frank.complete && frank.naturalWidth >= 272)) return;
+        try { drawGhosts(c2, frank); } catch (e) { /* nada */ }          // 👻 (anfitrión) los que se desconectaron
+        const ids = Object.keys(M.remotes); if (!ids.length) return;
         const now = Date.now(), sc = curScene();
         const pw = tileSize * 16 / 11, ph = tileSize * 2;
         ids.forEach(function (id) {
