@@ -1964,6 +1964,8 @@
  window.spawnPreviewedMob = function () {
   if (!S.spec) return;
   const spec = cleanSpec();
+  // 🐷 jugando (el anfitrión abrió el Mob Browser con M): el mob se pone con clic en el mundo del juego
+  if (window.mbwPlay && typeof window.mbwPlay.mobBrowsing === 'function' && window.mbwPlay.mobBrowsing() && typeof window.mbwPlay.mobPick === 'function') { window.mbwPlay.mobPick(spec); return; }
   if (typeof selectMobToSpawn === 'function') selectMobToSpawn(spec.base, spec);
  };
 

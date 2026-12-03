@@ -4487,9 +4487,6 @@ body.pinv-dbl #inventory-modal.pinv-mb .inv-modal-window { --s: clamp(18px, min(
 .pv-it s { position: absolute; left: 1px; bottom: -1px; font: 400 19px/1 'Pixeltype', sans-serif; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; text-decoration: none; pointer-events: none; }
 .pv-it s::after { content: ''; position: absolute; left: -1px; right: -2px; top: 52%; height: 2px; background: #ff3b30; box-shadow: 1px 1px 0 #3f3f3f; }
 .pv-it s + b { right: -3px; }
-.pv-pay { border-radius: 3px; }
-.pv-pay.ok { background: rgba(70, 200, 70, .38); box-shadow: inset 0 0 0 2px rgba(60, 190, 60, .8); }
-.pv-pay.no { background: rgba(230, 60, 50, .34); box-shadow: inset 0 0 0 2px rgba(220, 50, 40, .8); }
 .pv-arrow { flex: 0 0 auto; width: 22px; text-align: center; font: 700 20px/1 Arial, sans-serif; color: #e8e8e8; text-shadow: 1px 1px 0 #555; }
 .pv-arrow.x, .pv-bigarrow.x { color: #d8281e; text-shadow: 1px 1px 0 #fff; }
 .pv-right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
@@ -4498,8 +4495,6 @@ body.pinv-dbl #inventory-modal.pinv-mb .inv-modal-window { --s: clamp(18px, min(
 .pv-xp i { position: absolute; left: 0; top: 0; bottom: 0; background: #7cdc3a; }
 .pv-trade { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: calc(var(--pvs) * 1.5 + 6px); }
 .pv-big { width: calc(var(--pvs) * 1.25); height: calc(var(--pvs) * 1.25); background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; box-sizing: content-box; }
-.pv-big.pv-pay.ok { background: #6fa860; box-shadow: none; }
-.pv-big.pv-pay.no { background: #b0574f; box-shadow: none; }
 .pv-bigarrow { font: 700 34px/1 Arial, sans-serif; color: #8b8b8b; text-shadow: 1px 1px 0 #fff; }
 .pv-res { position: relative; width: calc(var(--pvs) * 1.6); height: calc(var(--pvs) * 1.6); display: inline-flex; align-items: center; justify-content: center; padding: 0; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; cursor: pointer; }
 .pv-res canvas { width: calc(var(--pvs) * 1.05); height: calc(var(--pvs) * 1.05); image-rendering: pixelated; }
@@ -4624,3 +4619,7 @@ body.is-touch #mbw-play-hud .ph-area .ph-shop-btn { width: 48px; height: 48px; }
 .sh-earn .pz-buy { margin-left: auto; }
 .sh-cancel { background: #8a3a32 !important; }
 @media (max-width: 640px), (max-height: 480px) { .sh-sell { grid-template-columns: 1fr; } .sh-items { max-height: 110px; } .ps-cell.big { width: 34px; height: 34px; } }
+/* 🐷 jugando: el anfitrión abre el Mob Browser con M (encima de todo lo del juego) */
+body.mbw-mob-browse #mobs-modal { z-index: 9850 !important; }
+body.mbw-mob-browse #custom-mob-modal { z-index: 9860 !important; }
+body.mbw-mob-browse #inventory-modal { z-index: 9870 !important; }

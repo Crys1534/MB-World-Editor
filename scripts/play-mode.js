@@ -2465,6 +2465,7 @@
         // un clic rapidísimo (se suelta antes del siguiente paso) cuenta igual una vez
         const right = S.mouse.right || S.mouse.rightEdge, left = S.mouse.left || S.mouse.leftEdge, rightFresh = S.mouse.rightEdge, leftFresh = S.mouse.leftEdge;
         S.mouse.rightEdge = false; S.mouse.leftEdge = false;
+        if (S.mobPlace) { if (rightFresh) mobPlaceStop(); else if (leftFresh) mobPlaceAt(mw); S.mine = null; return; }   // 🐷 (anfitrión) poniendo mobs del Mob Browser
         if (S.bpPlace) { if (leftFresh || rightFresh) { if (document.body.classList.contains('is-touch')) { S.bpPlace.o = bpOrigin(mw); hud.dirty = true; } else bpPlaceAt(mw); } S.mine = null; return; }   // (📱 tocar = mover el plano; ✓ = ponerlo)   // 🏗 (mod Build This) eligiendo dónde va el plano
         if (tickDraw(right, rightFresh, mw)) { S.mine = null; return; }    // 🏹 tensando / soltando el arco
         if (right) {
@@ -3234,6 +3235,7 @@
         if (m && m.style.display === 'block' && shown(m)) return true;
         if (S.ench) return true;
         if (S.zshop || S.scanPick || S.vWin || S.shop || bpBrowsing()) return true;
+        if (document.body.classList.contains('mbw-mob-browse')) { mobBrowseClosed(); if (document.body.classList.contains('mbw-mob-browse')) return true; }   // 🐷 el Mob Browser
         const cb = document.getElementById('command-book-modal');
         return !!(cb && cb.style.display && cb.style.display !== 'none' && shown(cb));
     }
@@ -4966,7 +4968,7 @@
     function vIcon(id, ex) { const cv = document.createElement('canvas'); cv.width = 16; cv.height = 16; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; try { g.drawImage(iconFor(id, ex || {}), 0, 0, 16, 16); } catch (e) { /* nada */ } return cv; }
     // 🖼 la ventana (como la de Minecraft): a la izquierda la lista de tradeos; a la derecha el nivel, los espacios del tradeo
     //    elegido (lo que pide → lo que da: clic ahí para tradear, Shift + clic = todas las veces que se pueda) y tu inventario
-    //    (4 filas + la hotbar). Lo que pide se pinta de verde si te alcanza y de rojo si te falta.
+    //    (4 filas + la hotbar). En tu inventario, lo que pide el tradeo elegido se pinta de verde si te alcanza y de rojo si te falta.
     function vWinDraw() {
         const el = document.getElementById('play-vill-win'); if (!el || !S.vWin) return;
         const m = mbwom.mobs[S.vWin];
@@ -4994,8 +4996,8 @@
         V.t.forEach(function (t, k) {
             const out = !free && (t.u | 0) >= (t.max | 0), price = vPrice(V, t, uid), full = vPriceFull(V, t);
             const row = mk('button', 'pv-row' + (out ? ' out' : '') + (k === S.vSel ? ' sel' : '')); row.type = 'button'; row.dataset.k = k;
-            row.appendChild(slot('pv-pay ' + (enough(t.a[0], price) ? 'ok' : 'no'), t.a[0], price, null, price < full ? full : 0));
-            if (t.b) row.appendChild(slot('pv-pay ' + (enough(t.b[0], t.b[1]) ? 'ok' : 'no'), t.b[0], t.b[1]));
+            row.appendChild(slot('pv-pay', t.a[0], price, null, price < full ? full : 0));
+            if (t.b) row.appendChild(slot('pv-pay', t.b[0], t.b[1]));
             else row.appendChild(mk('span', 'pv-it pv-gap'));
             row.appendChild(mk('span', 'pv-arrow' + (out ? ' x' : ''), out ? '✕' : '➜'));
             row.appendChild(slot('pv-get', t.o[0], t.o[1], t.o[3]));
@@ -5014,8 +5016,8 @@
         const tradeRow = mk('div', 'pv-trade');
         if (t) {
             const price = vPrice(V, t, uid), full = vPriceFull(V, t);
-            tradeRow.appendChild(slot('pv-big pv-pay ' + (enough(t.a[0], price) ? 'ok' : 'no'), t.a[0], price, null, price < full ? full : 0));
-            tradeRow.appendChild(t.b ? slot('pv-big pv-pay ' + (enough(t.b[0], t.b[1]) ? 'ok' : 'no'), t.b[0], t.b[1]) : slot('pv-big pv-empty'));
+            tradeRow.appendChild(slot('pv-big pv-pay', t.a[0], price, null, price < full ? full : 0));
+            tradeRow.appendChild(t.b ? slot('pv-big pv-pay', t.b[0], t.b[1]) : slot('pv-big pv-empty'));
             tradeRow.appendChild(mk('span', 'pv-bigarrow' + (need === 'out' ? ' x' : ''), need === 'out' ? '✕' : '➜'));
             const res = mk('button', 'pv-buy pv-res' + (need || S.vPend ? ' no' : '')); res.type = 'button'; res.disabled = !!need || !!S.vPend;
             const rs = slot('pv-big', t.o[0], t.o[1], t.o[3]); while (rs.firstChild) res.appendChild(rs.firstChild);
@@ -5503,6 +5505,80 @@
     window.mbwPlay.buildPick = function (struct) { if (!bpPick(struct)) return false; if (typeof window.closeModal === 'function') window.closeModal('structures-modal'); bpBrowseClosed(); return true; };
     window.mbwPlay.buildNet = bpNet;
     window.mbwPlay.buildBrowseClosed = bpBrowseClosed;
+
+    // ------------------------------------------------------------------ 🐷 Mob Browser jugando (tecla M, solo el anfitrión)
+    //  El que lleva la partida (jugando solo, o el anfitrión del server) abre con M el Mob Browser del editor, elige un mob
+    //  (normal o personalizado, con todos sus datos) y luego hace clic en el mundo para ponerlo: cada clic pone uno.
+    //  Clic derecho o Esc = terminar. Se ve un fantasma del mob donde está el mouse.
+    const mobBrowsing = () => { const m = document.getElementById('mobs-modal'); return !!(m && m.style.display === 'block' && document.body.classList.contains('mbw-mob-browse')); };
+    function mobBrowse() {
+        if (!S.playing || mpFollow() || typeof window.openMobModal !== 'function') return false;
+        closeModals(); mobPlaceStop();
+        document.body.classList.add('mbw-mob-browse');
+        S.keys = {};
+        window.openMobModal();
+        return true;
+    }
+    function mobBrowseClosed() {                                        // (se cerró el Mob Browser: se quita la marca)
+        if (mobBrowsing()) return;
+        const cm = document.getElementById('custom-mob-modal');
+        if (cm && cm.style.display && cm.style.display !== 'none') return;
+        document.body.classList.remove('mbw-mob-browse');
+    }
+    function mobPlaceStart(spec) {                                      // (lo llama el botón Spawn del Mob Browser)
+        if (!S.playing || mpFollow() || !spec || !spec.base) return false;
+        S.mobPlace = { spec: JSON.parse(JSON.stringify(spec)), n: 0 };
+        ['mobs-modal', 'custom-mob-modal'].forEach(function (id) { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
+        document.body.classList.remove('mbw-mob-browse');
+        S.mouse.left = S.mouse.right = S.mouse.leftEdge = S.mouse.rightEdge = false;
+        flashMsg('🐷 ' + tr('mobp_hint', 'Click where you want it. Right-click or Esc to stop.'));
+        hud.dirty = true;
+        return true;
+    }
+    function mobPlaceStop() { if (!S.mobPlace) return; S.mobPlace = null; hud.dirty = true; }
+    function mobBuild(spec) {                                           // (el mob tal cual lo arma el editor: plantilla + datos del panel)
+        let m = null;
+        try { if (typeof getMobTemplate === 'function') m = getMobTemplate(spec.base); } catch (e) { m = null; }
+        m = m ? JSON.parse(JSON.stringify(m)) : { type: spec.base };
+        if (typeof window.mbwFixMob === 'function') { try { window.mbwFixMob(m); } catch (e) { /* nada */ } }
+        if (typeof window.applyMobSpec === 'function') { try { window.applyMobSpec(m, spec); } catch (e) { /* nada */ } }
+        return m;
+    }
+    function mobPlaceAt(mw) {
+        const P = S.mobPlace; if (!P) return false;
+        const m = mobBuild(P.spec), x = mw.x, y = -Math.floor(mw.y);
+        if (!m || !m.type || !D.mobs[m.type]) { flashMsg(tr('mobp_bad', 'That mob cannot be spawned here.')); return false; }
+        const hp = Number(m.health); delete m.x; delete m.y; delete m.id;
+        m.scene = mbwom.currentScene || 1;
+        const id = spawnMob(m.type, x, y, m);
+        const nm = mbwom.mobs[id]; if (nm && hp > 0) nm.health = hp;
+        P.n++;
+        for (let i = 0; i < 8; i++) addPart({ x: x + (Math.random() - .5), y: y - Math.random() * 1.5, vy: -.02, life: 25, size: .12, col: '#ffffff', glow: true });
+        snd('pop');
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return id;
+    }
+    function drawMobGhost(c2) {                                         // (el fantasma del mob que vas a poner)
+        const P = S.mobPlace; if (!P || document.body.classList.contains('is-touch')) return;
+        if (!P.ghost || P.ghostFor !== P.spec) { P.ghost = mobBuild(P.spec); P.ghostFor = P.spec; }
+        const mw = mouseWorld(), g = P.ghost, ts = tileSize;
+        g.x = mw.x; g.y = -Math.floor(mw.y); g.direction = W().worldX > mw.x ? 0 : 1;
+        let inf = null; try { if (typeof getMobDrawInfo === 'function') inf = getMobDrawInfo(g); } catch (e) { inf = null; }
+        const w2 = (inf && inf.w) || 1, h2 = (inf && inf.h) || 2, p = toScreen(g.x, g.y);
+        const L = p.x - w2 * ts / 2, T = p.y - h2 * ts;
+        c2.save(); c2.globalAlpha = .55;
+        const img = inf && inf.img;
+        if (img && img.complete && img.naturalWidth > 0) {
+            const sw = inf.isCustomSkin ? 16 : img.naturalWidth, sh = inf.isCustomSkin ? 22 : img.naturalHeight;
+            if (g.direction === 1) { c2.translate(L + w2 * ts, T); c2.scale(-1, 1); c2.drawImage(img, 0, 0, sw, sh, 0, 0, w2 * ts, h2 * ts); }
+            else c2.drawImage(img, 0, 0, sw, sh, L, T, w2 * ts, h2 * ts);
+        } else { c2.fillStyle = 'rgba(255,255,255,.35)'; c2.fillRect(L, T, w2 * ts, h2 * ts); }
+        c2.restore();
+        c2.save(); c2.strokeStyle = 'rgba(255,255,255,.85)'; c2.setLineDash([4, 3]); c2.lineWidth = 1; c2.strokeRect(L - 2, T - 2, w2 * ts + 4, h2 * ts + 4); c2.restore();
+    }
+    window.mbwPlay.mobPick = mobPlaceStart;
+    window.mbwPlay.mobBrowseClosed = mobBrowseClosed;
+    window.mbwPlay.mobBrowsing = function () { return !!(S.playing && document.body.classList.contains('mbw-mob-browse')); };
 
     // ------------------------------------------------------------------ 🛒 Shop (intercambios entre jugadores)
     //  Cualquier jugador pone a la venta objetos de su inventario y el precio es OTRO objeto (un trueque): "16 flechas por 2 oro".
@@ -6578,6 +6654,7 @@
         drawLocks(c2);
         drawZones(c2);                                                 // 🛡 (mod My Zone, solo con el bloque en la mano)
         drawBuilds(c2);                                                // 🏗 (mod Build This) los planos fantasma
+        drawMobGhost(c2);                                              // 🐷 (Mob Browser) el mob que vas a poner
         drawParticles(c2);
         drawBalloons(c2);
         if (S.sleep) {                                                    // 💤
@@ -7483,6 +7560,8 @@
             if (e.code === 'KeyE' || e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeModals(); hud.dirty = true; }
             return;
         }
+        if (S.mobPlace && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); mobPlaceStop(); return; }   // 🐷 (dejar de poner mobs)
+        if (e.code === 'KeyM' && !e.repeat && !mpFollow()) { e.preventDefault(); e.stopImmediatePropagation(); mobBrowse(); return; }   // 🐷 M: el Mob Browser (solo el anfitrión)
         if (S.bpPlace && (e.code === 'Escape' || e.code === 'KeyR')) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'KeyR') bpMirror(); else bpPlaceCancel(); return; }   // 🏗 (eligiendo dónde va el plano)
         if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); openPause(); return; }   // ⏸ Esc abre el menú de pausa (como el juego)
         if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); toggleInv(); return; }
@@ -7702,6 +7781,7 @@
         if (S.vWin) vWinClose();
         if (S.shop) shopClose();
         if (bpBrowsing() && typeof window.closeModal === 'function') window.closeModal('structures-modal');
+        if (document.body.classList.contains('mbw-mob-browse')) { ['custom-mob-modal', 'mobs-modal'].forEach(function (id) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }); document.body.classList.remove('mbw-mob-browse'); }
         const m = document.getElementById('inventory-modal');
         if (m && m.style.display === 'block' && typeof toggleInventory === 'function') { try { toggleInventory(); } catch (e) { m.style.display = 'none'; } }
         ['sign-editor-modal', 'command-book-modal'].forEach(function (id) { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
