@@ -532,7 +532,17 @@ function paintWorldBackground(tctx, tw, th) {
             const drawWidth = (bgImg.naturalWidth * escalaBase) * zBg;
             const drawHeight = th * zBg; 
             
-            const bgY = th - drawHeight;
+            let bgY = th - drawHeight;
+            // 🏔 jugando, la imagen está muy lejos (como una montaña): solo sube o baja si te alejas mucho (más de 30 bloques)
+            //    hacia arriba o hacia abajo de donde empieza el mundo, y aun así muy poquito
+            if (window.mbwPlaying && mbwPlayOpt('bgMove') !== false && window.mbwPlay && typeof window.mbwPlay.bgBase === 'function') {
+                const base = window.mbwPlay.bgBase(), ts0 = (typeof tileSize !== 'undefined' && tileSize) || 32;
+                if (base != null && isFinite(base)) {
+                    const cy = (Number(camera.y) || 0) + (th / ts0) / 2, DZ = 30;
+                    const over = cy > base + DZ ? cy - base - DZ : cy < base - DZ ? cy - base + DZ : 0;
+                    bgY += Math.max(-th * .7, Math.min(th * .7, over * th * .004));
+                }
+            }
             
             // ✨ FIX: Redondeamos hacia arriba y le sumamos un pequeño margen de seguridad
             const renderW = Math.ceil(drawWidth) + 0.8;
@@ -542,10 +552,13 @@ function paintWorldBackground(tctx, tw, th) {
                 // 🌲 jugando, los árboles del fondo se mueven al caminar (más despacio que el mundo) y se repiten sin fin hacia
                 //    los lados, como Mine Blocks (GameScreen.updateTrees: una vuelta entera de la imagen cada 50 bloques)
                 let x0 = 0;
-                if (window.mbwPlaying && mbwPlayOpt('bgMove') !== false) x0 = -((((Number(camera.x) || 0) / 50) * drawWidth) % drawWidth + drawWidth) % drawWidth;
+                //    (muy despacio: una vuelta entera cada 180 bloques, porque está lejísimos)
+                if (window.mbwPlaying && mbwPlayOpt('bgMove') !== false) x0 = -((((Number(camera.x) || 0) / 180) * drawWidth) % drawWidth + drawWidth) % drawWidth;
                 // Avanzamos matemáticamente con el decimal, pero pintamos redondeando
                 for (let bgX = x0; bgX < tw; bgX += drawWidth) {
                     tctx.drawImage(bgImg, Math.floor(bgX), Math.floor(bgY), renderW, renderH);
+                    // (si la imagen subió, abajo se sigue con su última franja: la piedra)
+                    if (bgY + drawHeight < th) tctx.drawImage(bgImg, 0, bgImg.naturalHeight - 2, bgImg.naturalWidth, 2, Math.floor(bgX), Math.floor(bgY + drawHeight) - 1, renderW, Math.ceil(th - bgY - drawHeight) + 2);
                 }
             }
         }

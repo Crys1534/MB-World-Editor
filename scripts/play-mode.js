@@ -1142,6 +1142,7 @@
         mbwom.world['spawnPoint' + (mbwom.currentScene || S.scene || 1)] = mbwom.spawnPoint;
     }
     window.mbwPlay.spawnGet = spGet;
+    window.mbwPlay.bgBase = function () { const sp = spGet() || S.start; return sp && isFinite(Number(sp.y)) ? -Number(sp.y) : null; };   // 🏔 (main.js) a qué altura está "el suelo" para el fondo
 
     // ------------------------------------------------------------------ mobs (Entity_Mob.run)
     function mobBounds(id) {
@@ -4836,11 +4837,18 @@
         if (VPROF[V.p]) return tr(VPROF[V.p].name[0], VPROF[V.p].name[1]);
         return tr('vill_villager', 'Villager');
     }
-    function vPrice(V, t, uid) {                                        // (sube con la demanda; el que lo curó paga la mitad)
-        let n = t.a[1] + Math.floor(t.a[1] * (t.pm || .05) * (t.d || 0));
+    // 💲 el precio: sube con la demanda; baja con los descuentos (como Minecraft):
+    //    • el que lo curó de zombie paga la mitad
+    //    • cada 5 tradeos tuyos con él te hace 1 de descuento (hasta un 25 % menos): le caes bien
+    function vPriceFull(V, t) { return Math.max(1, Math.min(64, t.a[1] + Math.floor(t.a[1] * (t.pm || .05) * (t.d || 0)))); }
+    function vPrice(V, t, uid) {
+        const full = vPriceFull(V, t); let n = full;
         if (V.cured && V.cured[uid]) n -= Math.max(1, Math.floor(n / 2));
+        const rp = (V.rep && V.rep[uid]) | 0;
+        if (rp >= 5) n -= Math.min(Math.floor(rp / 5), Math.floor(full * .25));
         return Math.max(1, Math.min(64, n));
     }
+    const vFree = () => W().gamemode == 1;                              // 🎨 en creativo se tradea gratis (y sin agotarse)
     function invCount(id) { let n = 0; inv().forEach(function (it) { if (!isEmpty(it) && it[0] === id) n += it[1] | 0; }); return n; }
     function invTake(id, n) {
         const L = inv();
@@ -4849,16 +4857,19 @@
     }
     // ¿qué falta para hacer este tradeo? (null = se puede)
     function vNeed(V, t, uid) {
+        if (vFree()) return null;
         if ((t.u | 0) >= (t.max | 0)) return 'out';
         if (invCount(t.a[0]) < vPrice(V, t, uid)) return 'items';
         if (t.b && invCount(t.b[0]) < t.b[1]) return 'items';
         return null;
     }
     // (el que manda en los mobs) el tradeo se hace: se gasta un uso, el aldeano gana experiencia y quizás sube de nivel
-    function vTradeOn(id, k) {
+    function vTradeOn(id, k, uid, free) {
         const m = mbwom.mobs[id]; if (!isVill(m) || m.dead > 0) return null;
-        const V = m.mbweVillager, t = V.t && V.t[k]; if (!t || (t.u | 0) >= (t.max | 0)) return null;
-        t.u = (t.u | 0) + 1; V.xp = (V.xp | 0) + (t.x | 0); V.tr = 1;
+        const V = m.mbweVillager, t = V.t && V.t[k]; if (!t || (!free && (t.u | 0) >= (t.max | 0))) return null;
+        if (!free) t.u = (t.u | 0) + 1;
+        V.xp = (V.xp | 0) + (t.x | 0); V.tr = 1;
+        if (uid) { V.rep = V.rep || {}; V.rep[uid] = Math.min(999, (V.rep[uid] | 0) + 1); }   // (le caes mejor: descuento)
         let up = false;
         while (V.lv < 5 && V.xp >= VLV_XP[V.lv]) { V.lv++; vAddLevel(V); up = true; }
         if (up) { for (let i = 0; i < 10; i++) addPart({ x: m.x + (Math.random() - .5), y: -m.y + Math.random() * 2, vy: .02, life: 30, size: .12, col: '#c86bff', glow: true }); m.health = maxHealth(m); }
@@ -4867,9 +4878,9 @@
         return { up: up };
     }
     // (yo) mis cosas: quitar lo que pidió y darme lo que da (más experiencia)
-    function vPay(V, t, up) {
-        const w = W(), uid = lockMeUid();
-        invTake(t.a[0], vPrice(V, t, uid)); if (t.b) invTake(t.b[0], t.b[1]);
+    function vPay(V, t, up, price) {
+        const w = W();
+        if (!vFree()) { invTake(t.a[0], price); if (t.b) invTake(t.b[0], t.b[1]); }
         const left = addToInventory(t.o[0], t.o[1], t.o[2] || 0, t.o[3] || {}); if (left > 0) addDrop(t.o[0], w.worldX, w.worldY, left, t.o[2] || 0, t.o[3] || {});
         w.experience = (Number(w.experience) || 0) + 6 + (Math.random() * 7 | 0) + (up ? 10 : 0);
         snd('orb1'); hud.dirty = true; invRedraw();
@@ -4880,13 +4891,14 @@
         if (mpFollow()) {                                               // 🎮 invitado: se lo pido a quien lleva los mobs
             if (S.vPend) return false;
             S.vPend = { id: id, k: k, at: Date.now() };
-            mpSend({ tipo: 'juego_vill', op: 'trade', id: id, k: k, uid: lockMeUid(), s: mbwom.currentScene || 1 });
+            mpSend({ tipo: 'juego_vill', op: 'trade', id: id, k: k, uid: lockMeUid(), cr: vFree() ? 1 : 0, s: mbwom.currentScene || 1 });
             setTimeout(function () { if (S.vPend && Date.now() - S.vPend.at >= 4000) { S.vPend = null; vWinDraw(); } }, 4100);
             vWinDraw();
             return true;
         }
-        const r = vTradeOn(id, k); if (!r) return false;
-        vPay(V, t, r.up);
+        const price = vPrice(V, t, lockMeUid());                       // (el precio de antes de este tradeo)
+        const r = vTradeOn(id, k, lockMeUid(), vFree()); if (!r) return false;
+        vPay(V, t, r.up, price);
         vWinDraw();
         return true;
     }
@@ -4898,7 +4910,7 @@
             if (mpFollow()) return;
             const m = mbwom.mobs[d.id], V = isVill(m) ? m.mbweVillager : null, t = V && V.t[d.k];
             const snap = t ? JSON.parse(JSON.stringify(t)) : null, price = V && t ? vPrice(V, t, String(d.uid || '')) : 0;
-            const r = vTradeOn(String(d.id), d.k | 0);
+            const r = vTradeOn(String(d.id), d.k | 0, String(d.uid || ''), !!d.cr);
             mpSend({ tipo: 'juego_vill', op: 'tok', a: d.peerId, id: d.id, k: d.k, ok: !!r, up: !!(r && r.up), t: snap, n: price });
             return;
         }
@@ -4907,8 +4919,9 @@
             S.vPend = null;
             if (d.ok && d.t) {
                 const t = d.t;
-                if (invCount(t.a[0]) >= Number(d.n || t.a[1]) && (!t.b || invCount(t.b[0]) >= t.b[1])) {
-                    invTake(t.a[0], Number(d.n || t.a[1])); if (t.b) invTake(t.b[0], t.b[1]);
+                const fr = vFree();
+                if (fr || (invCount(t.a[0]) >= Number(d.n || t.a[1]) && (!t.b || invCount(t.b[0]) >= t.b[1]))) {
+                    if (!fr) { invTake(t.a[0], Number(d.n || t.a[1])); if (t.b) invTake(t.b[0], t.b[1]); }
                     const w = W(), left = addToInventory(t.o[0], t.o[1], t.o[2] || 0, t.o[3] || {}); if (left > 0) addDrop(t.o[0], w.worldX, w.worldY, left, t.o[2] || 0, t.o[3] || {});
                     w.experience = (Number(w.experience) || 0) + 6 + (Math.random() * 7 | 0) + (d.up ? 10 : 0);
                     snd('orb1'); hud.dirty = true; invRedraw();
@@ -4945,60 +4958,110 @@
             document.body.appendChild(el);
         }
         el.style.display = 'flex';
-        S.vWinSig = '';
+        S.vWinSig = ''; if (S.vWinFor !== id) { S.vSel = 0; S.vWinFor = id; }
         vWinDraw();
         return true;
     }
     function vWinClose() { S.vWin = null; const el = document.getElementById('play-vill-win'); if (el) el.style.display = 'none'; hud.dirty = true; }
     function vIcon(id, ex) { const cv = document.createElement('canvas'); cv.width = 16; cv.height = 16; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; try { g.drawImage(iconFor(id, ex || {}), 0, 0, 16, 16); } catch (e) { /* nada */ } return cv; }
+    // 🖼 la ventana (como la de Minecraft): a la izquierda la lista de tradeos; a la derecha el nivel, los espacios del tradeo
+    //    elegido (lo que pide → lo que da: clic ahí para tradear, Shift + clic = todas las veces que se pueda) y tu inventario
+    //    (4 filas + la hotbar). Lo que pide se pinta de verde si te alcanza y de rojo si te falta.
     function vWinDraw() {
         const el = document.getElementById('play-vill-win'); if (!el || !S.vWin) return;
         const m = mbwom.mobs[S.vWin];
         if (!isVill(m) || m.dead > 0) { vWinClose(); return; }
-        const V = m.mbweVillager, uid = lockMeUid();
-        S.vWinSig = JSON.stringify([V.lv, V.xp, V.t, V.cured, invCount('topaz'), inv().map(function (q) { return q && q[0] + q[1]; }).join(), !!S.vPend]);
+        const V = m.mbweVillager, uid = lockMeUid(), free = vFree();
+        S.vWinSig = vSig(V);
+        if (!(S.vSel >= 0 && S.vSel < V.t.length)) S.vSel = 0;
         const mk = function (tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+        const keep = el.querySelector('.pv-list'), scroll = keep ? keep.scrollTop : 0;
         el.textContent = '';
         const box = mk('div', 'pe-box pz-box pv-box'); el.appendChild(box);
-        const head = mk('div', 'pe-head'); head.appendChild(mk('span', 'pe-title', vName(m) + ' · ' + tr(VLV_NAME[V.lv - 1][0], VLV_NAME[V.lv - 1][1])));
-        const x = mk('button', 'pe-x', '✕'); x.type = 'button'; x.addEventListener('click', vWinClose); head.appendChild(x);
-        box.appendChild(head);
-        // barra de experiencia del aldeano (hasta el siguiente nivel)
+        const x = mk('button', 'pe-x pv-x', '✕'); x.type = 'button'; x.addEventListener('click', vWinClose); box.appendChild(x);
+        // (un espacio con su objeto y su cantidad; "strike" = el precio de antes, tachado)
+        const slot = function (cls, id, n, ex, strike) {
+            const c = mk('span', 'pv-it ' + (cls || ''));
+            if (id) { c.appendChild(vIcon(id, ex)); c.title = itemDisplayName([id, n, 0, ex || {}]); }
+            if (strike) c.appendChild(mk('s', null, String(strike)));
+            if (id && (n > 1 || strike)) c.appendChild(mk('b', null, String(n)));
+            return c;
+        };
+        const enough = (id, n) => free || invCount(id) >= n;
+        // ◀ la lista
+        const left = mk('div', 'pv-left'); left.appendChild(mk('div', 'pv-h', tr('vill_trades', 'Trades')));
+        const list = mk('div', 'pv-list'); left.appendChild(list); box.appendChild(left);
+        V.t.forEach(function (t, k) {
+            const out = !free && (t.u | 0) >= (t.max | 0), price = vPrice(V, t, uid), full = vPriceFull(V, t);
+            const row = mk('button', 'pv-row' + (out ? ' out' : '') + (k === S.vSel ? ' sel' : '')); row.type = 'button'; row.dataset.k = k;
+            row.appendChild(slot('pv-pay ' + (enough(t.a[0], price) ? 'ok' : 'no'), t.a[0], price, null, price < full ? full : 0));
+            if (t.b) row.appendChild(slot('pv-pay ' + (enough(t.b[0], t.b[1]) ? 'ok' : 'no'), t.b[0], t.b[1]));
+            else row.appendChild(mk('span', 'pv-it pv-gap'));
+            row.appendChild(mk('span', 'pv-arrow' + (out ? ' x' : ''), out ? '✕' : '➜'));
+            row.appendChild(slot('pv-get', t.o[0], t.o[1], t.o[3]));
+            row.title = itemDisplayName([t.o[0], t.o[1], 0, t.o[3] || {}]) + (t.o[3] && Object.keys(t.o[3]).length ? ' ✨' : '') + (out ? ' — ' + tr('vill_out', 'Out of stock') : free ? '' : ' — ' + (t.max - t.u) + ' / ' + t.max);
+            row.addEventListener('click', function () { S.vSel = k; vWinDraw(); });
+            list.appendChild(row);
+        });
+        // ▶ la derecha
+        const right = mk('div', 'pv-right'); box.appendChild(right);
+        right.appendChild(mk('div', 'pv-h pv-title pe-title', vName(m) + ' · ' + tr(VLV_NAME[V.lv - 1][0], VLV_NAME[V.lv - 1][1])));
         const xb = mk('div', 'pv-xp'), lo = VLV_XP[V.lv - 1], hi = VLV_XP[V.lv] || lo;
         const fill = mk('i'); fill.style.width = (V.lv >= 5 ? 100 : Math.max(0, Math.min(100, ((V.xp - lo) / Math.max(1, hi - lo)) * 100))).toFixed(1) + '%'; xb.appendChild(fill);
         xb.title = V.lv >= 5 ? tr('vill_max', 'Max level') : (V.xp + ' / ' + hi);
-        box.appendChild(xb);
-        const own = mk('div', 'pv-own'); own.appendChild(vIcon('topaz')); own.appendChild(mk('span', null, tr('vill_you_have', 'You have {n} topaz').replace('{n}', invCount('topaz'))));
-        if (V.cured && V.cured[uid]) own.appendChild(mk('b', 'pv-disc', tr('vill_discount', 'Discount: you cured him!')));
-        box.appendChild(own);
-        const list = mk('div', 'pv-list'); box.appendChild(list);
-        V.t.forEach(function (t, k) {
-            const row = mk('div', 'pv-row'), need = vNeed(V, t, uid), price = vPrice(V, t, uid);
-            const cell = function (id, n, ex, strike) { const c = mk('span', 'pv-it'); c.appendChild(vIcon(id, ex)); if (n > 1 || strike) { const b = mk('b', null, String(n)); c.appendChild(b); } c.title = itemDisplayName([id, n, 0, ex || {}]); if (strike) { const s = mk('s', null, String(strike)); c.appendChild(s); } return c; };
-            row.appendChild(cell(t.a[0], price, null, price !== t.a[1] ? t.a[1] : 0));
-            if (t.b) { row.appendChild(mk('span', 'pv-plus', '+')); row.appendChild(cell(t.b[0], t.b[1])); } else row.appendChild(mk('span', 'pv-plus pv-gap', ''));
-            row.appendChild(mk('span', 'pv-arrow', '→'));
-            row.appendChild(cell(t.o[0], t.o[1], t.o[3]));
-            const nm = mk('span', 'pv-nm', itemDisplayName([t.o[0], t.o[1], 0, t.o[3] || {}]) + (t.o[3] && Object.keys(t.o[3]).length ? ' ✨' : ''));
-            row.appendChild(nm);
-            if (need === 'out') { row.classList.add('out'); row.appendChild(mk('span', 'pv-out', '✕ ' + tr('vill_out', 'Out of stock'))); }
-            else {
-                const b = mk('button', 'pz-buy pv-buy' + (need || S.vPend ? ' no' : ''), S.vPend && S.vPend.k === k ? '...' : tr('vill_trade', 'Trade')); b.type = 'button'; b.disabled = !!need || !!S.vPend;
-                b.title = need ? tr('vill_need', 'You do not have enough items') : (t.max - t.u) + ' / ' + t.max;
-                b.addEventListener('click', function () { vTrade(S.vWin, k); });
-                row.appendChild(b);
+        right.appendChild(xb);
+        const t = V.t[S.vSel], need = t ? vNeed(V, t, uid) : 'out';
+        const tradeRow = mk('div', 'pv-trade');
+        if (t) {
+            const price = vPrice(V, t, uid), full = vPriceFull(V, t);
+            tradeRow.appendChild(slot('pv-big pv-pay ' + (enough(t.a[0], price) ? 'ok' : 'no'), t.a[0], price, null, price < full ? full : 0));
+            tradeRow.appendChild(t.b ? slot('pv-big pv-pay ' + (enough(t.b[0], t.b[1]) ? 'ok' : 'no'), t.b[0], t.b[1]) : slot('pv-big pv-empty'));
+            tradeRow.appendChild(mk('span', 'pv-bigarrow' + (need === 'out' ? ' x' : ''), need === 'out' ? '✕' : '➜'));
+            const res = mk('button', 'pv-buy pv-res' + (need || S.vPend ? ' no' : '')); res.type = 'button'; res.disabled = !!need || !!S.vPend;
+            const rs = slot('pv-big', t.o[0], t.o[1], t.o[3]); while (rs.firstChild) res.appendChild(rs.firstChild);
+            if (S.vPend) res.appendChild(mk('em', null, '...'));
+            res.title = need === 'out' ? tr('vill_out', 'Out of stock') : need ? tr('vill_need', 'You do not have enough items') : tr('vill_take_tip', 'Click to trade (Shift + click: as many times as you can)');
+            res.addEventListener('click', function (ev) {
+                const k = S.vSel;
+                if (!vTrade(S.vWin, k)) return;
+                if (ev.shiftKey && !mpFollow()) { let n = 0; while (n++ < 64 && !free && vTrade(S.vWin, k)) { /* otra vez */ } }
+            });
+            tradeRow.appendChild(res);
+        }
+        right.appendChild(tradeRow);
+        const info = mk('div', 'pv-info');
+        if (free) info.appendChild(mk('b', 'pv-free', '🎨 ' + tr('vill_free', 'Creative: trades are free')));
+        else if (need === 'out') info.appendChild(mk('span', 'pv-out', tr('vill_out', 'Out of stock')));
+        else if (need) info.appendChild(mk('span', 'pv-miss', tr('vill_need', 'You do not have enough items')));
+        if (V.cured && V.cured[uid]) info.appendChild(mk('b', 'pv-disc', tr('vill_discount', 'Discount: you cured him!')));
+        else if (((V.rep && V.rep[uid]) | 0) >= 5) info.appendChild(mk('b', 'pv-disc', tr('vill_rep', 'Discount: he likes you!')));
+        right.appendChild(info);
+        // tu inventario: 4 filas (mochila) + la hotbar; lo que pide el tradeo elegido, marcado
+        right.appendChild(mk('div', 'pv-h pv-invh', tr('vill_inventory', 'Inventory')));
+        const L = inv(), want = {};
+        if (t && !free) { want[t.a[0]] = enough(t.a[0], vPrice(V, t, uid)) ? 'ok' : 'no'; if (t.b) want[t.b[0]] = enough(t.b[0], t.b[1]) ? 'ok' : 'no'; }
+        const grid = function (from, to, cls) {
+            const g = mk('div', 'pv-inv ' + cls);
+            for (let i = from; i < to; i++) {
+                const q = L[i], has = q && !isEmpty(q);
+                const c = slot('pv-slot' + (has && want[q[0]] ? ' ' + want[q[0]] : '') + (i === selIndex() ? ' cur' : ''), has ? q[0] : null, has ? q[1] | 0 : 0, has ? q[3] : null);
+                if (has && (q[1] | 0) === 1 && c.querySelector('b')) c.querySelector('b').remove();
+                g.appendChild(c);
             }
-            list.appendChild(row);
-        });
+            return g;
+        };
+        right.appendChild(grid(9, 45, 'pv-main'));
+        right.appendChild(grid(0, 9, 'pv-hot'));
+        const ls = box.querySelector('.pv-list'); if (ls) ls.scrollTop = scroll;
     }
+    function vSig(V) { return JSON.stringify([V.lv, V.xp, V.t, V.cured, V.rep, S.vSel, vFree(), selIndex(), inv().map(function (q) { return q && q[0] + q[1]; }).join(), !!S.vPend]); }
     function vWinTick() {                                               // (se vuelve a pintar si cambió algo: otro jugador tradeó, subió de nivel...)
         if (!S.vWin || S.tick % 10) return;
         S.vHold = S.vHold || {}; S.vHold[S.vWin] = Date.now() + 1500;   // (mientras tradeas, se queda quieto)
         if (mpFollow() && S.tick % 30 === 0) mpSend({ tipo: 'juego_vill', op: 'hold', id: S.vWin, s: mbwom.currentScene || 1 });   // (y para el que lo mueve: también)
         const m = mbwom.mobs[S.vWin]; if (!isVill(m) || m.dead > 0) { vWinClose(); return; }
         const w = W(); if (Math.hypot(m.x - w.worldX, m.y - w.worldY) > 8) { vWinClose(); return; }   // (te alejaste)
-        const V = m.mbweVillager, sig = JSON.stringify([V.lv, V.xp, V.t, V.cured, invCount('topaz'), inv().map(function (q) { return q && q[0] + q[1]; }).join(), !!S.vPend]);
-        if (sig !== S.vWinSig) vWinDraw();
+        if (vSig(m.mbweVillager) !== S.vWinSig) vWinDraw();
     }
 
     // ---- lo que hacen solos (lo lleva quien mueve los mobs)
@@ -5913,9 +5976,24 @@
     }
     function hbHover() {                                                // (qué mob / qué jugador está bajo el mouse)
         if (document.body.classList.contains('is-touch')) return { m: null, r: null };
-        const mw = mouseWorld(); let m = null, r = null;
-        try { if (typeof window.findMobAt === 'function') { const h = window.findMobAt(mw.x, mw.y); if (h && mbwom.mobs[h.key] && !(mbwom.mobs[h.key].dead > 0)) m = h.key; } } catch (e) { /* nada */ }
-        if (S.mp && window.mbwMpPlay) { const R = window.mbwMpPlay.remotes || {}, gy = -mw.y; for (const k in R) { const b = plBounds(RP + k); if (b && mw.x >= b.l && mw.x <= b.r && gy >= b.t && gy <= b.b) { r = k; break; } } }
+        // (un área más grande que el mob: medio bloque de más por cada lado y arriba, para que la barra no desaparezca de golpe;
+        //  es solo para ver la vida, el mob se sigue golpeando con su tamaño normal)
+        const mw = mouseWorld(), PAD = .6; let m = null, r = null, best = 1e9;
+        try {
+            for (const id in mbwom.mobs) {
+                const q = mbwom.mobs[id]; if (!q || !q.type || q.dead > 0) continue;
+                const mx = Number(q.x); if (Math.abs(mx - mw.x) > 12) continue;
+                let iw = 1, ih = 2; try { if (typeof getMobDrawInfo === 'function') { const inf = getMobDrawInfo(q, true); iw = inf.w || 1; ih = inf.h || 2; } } catch (e) { /* nada */ }
+                const bot = -Number(q.y) - (q.type === 'enderdragon' ? ih / 2 : 0);
+                if (mw.x < mx - iw / 2 - PAD || mw.x > mx + iw / 2 + PAD || mw.y < bot - PAD * .5 || mw.y > bot + ih + PAD * 1.4) continue;
+                const d = Math.hypot(mw.x - mx, mw.y - (bot + ih / 2)); if (d < best) { best = d; m = id; }
+            }
+        } catch (e) { /* nada */ }
+        if (S.mp && window.mbwMpPlay) { const R = window.mbwMpPlay.remotes || {}, gy = -mw.y; for (const k in R) { const b = plBounds(RP + k); if (b && mw.x >= b.l - PAD && mw.x <= b.r + PAD && gy >= b.t - PAD * 1.4 && gy <= b.b + PAD * .5) { r = k; break; } } }
+        // (al quitar el mouse, la barra se queda un ratito y se desvanece)
+        const now = Date.now(), prev = S.hbPrev || {}; S.hbHit = S.hbHit || {};
+        [['m', prev.m, m], ['r', prev.r, r]].forEach(function (z) { if (z[1] && z[1] !== z[2]) S.hbHit[z[0] + z[1]] = Math.max(S.hbHit[z[0] + z[1]] || 0, now - HB_MS + 900); });
+        S.hbPrev = { m: m, r: r };
         return { m: m, r: r };
     }
     function drawBars(c2) {
