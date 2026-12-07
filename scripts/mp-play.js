@@ -195,7 +195,8 @@
     //  "Crystal está editando el mundo". "▶ Back to play" la regresa a jugar donde estaba.
     const isAdminMe = () => !!(window.mbwSavedServers && window.mbwSavedServers.isAdmin && window.mbwSavedServers.isAdmin());
     const permWorld = () => !!(window.mbwIsPermServerWorld && typeof mbwom !== 'undefined' && window.mbwIsPermServerWorld(mbwom.world));
-    M.canLive = function () { return inMp() && !!window.mpServerKind && permWorld() && isAdminMe(); };
+    const serverKind = () => !!(window.mpServerKind || (window.mpRoomCfg && window.mpRoomCfg.server) || (typeof mbwom !== 'undefined' && mbwom.world && mbwom.world.mbweServerMap));   // (también de invitada)
+    M.canLive = function () { return inMp() && serverKind() && permWorld() && isAdminMe(); };
     M.live = false;
     M.liveStart = function () {
         if (!M.canLive() || M.live) return false;

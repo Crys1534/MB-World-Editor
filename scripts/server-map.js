@@ -11,7 +11,7 @@
     function tr(k, fb, vars) { return typeof window.tmsg === 'function' ? window.tmsg(k, fb, vars) : String(fb).replace(/\{(\w+)\}/g, (m, v) => (vars && vars[v] !== undefined ? vars[v] : m)); }
     function W() { return (typeof mbwom !== 'undefined' && mbwom.world) ? mbwom.world : null; }
     function isMap() { const w = W(); return !!(w && w.mbweServerMap); }
-    function locked() { return isMap() && !window.mbwPlaying; }
+    function locked() { return isMap() && !window.mbwPlaying && !(window.mbwMpPlay && window.mbwMpPlay.live); }   // (✏ Crystal editando en vivo: sí se edita)
     const VIEW_TOOLS = ['select', 'lasso', 'magic', 'aspect', 'eyedropper'];
     function tool() { return typeof currentTool !== 'undefined' ? currentTool : ''; }
 

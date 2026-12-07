@@ -5482,9 +5482,9 @@
         // 🧲 lo que hay en el suelo, cerca: se lo lleva
         let goDrop = null, gd2 = 64;
         for (let j = S.drops.length - 1; j >= 0; j--) {
-            const q = S.drops[j]; if (!q || (q.age | 0) < FPS) continue;
+            const q = S.drops[j]; if (!q || (q.age | 0) < FPS * .4) continue;
             const dx = q.x - m.x, dy = q.y - (m.y - .5), dd = dx * dx + dy * dy;
-            if (dd < 2) {
+            if (dd < 2.6) {
                 const left = npcGive(R, q.id, q.n, q.dmg, q.ex);
                 if (left < q.n) {
                     q.n = left; if (q.n <= 0) S.drops.splice(j, 1);
@@ -5499,7 +5499,7 @@
         //    un jugador; si no, pasea
         if (npcFightThink(id, m, d, now)) return;
         let go = null;
-        if (goDrop && !d.dig) go = { x: goDrop.x, y: goDrop.y, max: 12, min: .3 };
+        if (goDrop && !d.dig && !(d.act && d.act.k === 'mine')) go = { x: goDrop.x, y: goDrop.y, max: 12, min: .3 };   // (minando no se sale del pozo)
         else if (npcActThink(id, m, d, R, now)) return;
         else {
             if (!d.npcPlan || now > d.npcPlan.until) {
@@ -5518,7 +5518,7 @@
         d.following = true; d.isFrightened = false; d.followPoint.x = g.x; d.followPoint.y = g.y; d.followMax = g.max; d.followMin = g.min;
     }
     function npcMobHook(id, c, d) {                                      // (lo llama el ciclo de los mobs)
-        if ((S.tick + (d.salt | 0) * 5) % FPS === 0 || d.npcGo === undefined) npcThink(id, c);
+        if ((S.tick + (d.salt | 0) * 5) % FPS === 0 || (d.npcGo === undefined && !(d.nextThink > S.tick))) npcThink(id, c);
         if (npcDigStep(id, c, d)) return;                                  // ⛏ picando: quieto
         if (d.fight) npcFightBuild(id, c, d);                              // ⚔ torre / puente
         npcSteer(id, c, d);
@@ -5568,7 +5568,8 @@
         const hb = d.npcHitBy;
         if (hb && now - hb.at < 4000 && isPl(hb.who) && npcCanHit(hb.who) && (!d.fight || d.fight.who !== hb.who)) npcFightStart(id, m, d, hb.who, npcRand(20, 40));   // (le pegaron: se defiende)
         d.npcHitBy = null;
-        if (!d.fight && !(d.fightCd > now)) {
+        if (!d.fight && !(d.fightCd > now) && now - (d.fightRoll || 0) >= 1000) {   // (se decide una vez por segundo)
+            d.fightRoll = now;
             const D0 = npcDiff();
             const P = npcReal().filter(function (p) { return Math.abs(p.x - m.x) < D0.reach && Math.abs(p.y - m.y) < 6 && npcCanHit(p.id); });
             if (P.length && Math.random() < D0.p / 6) npcFightStart(id, m, d, npcPick(P).id, npcRand(15, 40));
@@ -5663,6 +5664,7 @@
         if (--g.left > 0) return true;
         npcBreak(R, g.x, g.y, g.tool);
         d.dig = null; npcSync(m);
+        d.npcGo = undefined; d.nextThink = S.tick + 6;                    // (enseguida piensa qué sigue: el siguiente bloque)
         return true;
     }
     function npcNearest(m, r, ry, fn) {                                  // (el bloque más cercano que cumple)
@@ -5677,7 +5679,8 @@
         const L = Array.isArray(st0.chests) ? JSON.parse(JSON.stringify(st0.chests)) : []; while (L.length < 27) L.push(empty());
         sndAt('chestopen', x + .5, -(y + .5));
         const full = L.map(function (q, i) { return isEmpty(q) ? -1 : i; }).filter(function (i) { return i >= 0; });
-        if (full.length && Math.random() < .7) {                         // (toma 1 o 2 cosas)
+        const junk = R.inv.findIndex(function (q, i) { return i >= 9 && !isEmpty(q) && !hitOf(q[0]) && armPart(q[0]) < 0 && !npcFood(q[0]); });
+        if (full.length && (Math.random() < .7 || junk < 0)) {          // (toma 1 o 2 cosas; si no trae nada que dejar, toma)
             for (let k = 0; k < npcRand(1, 2) && full.length; k++) {
                 const i = full.splice(Math.floor(Math.random() * full.length), 1)[0], it = L[i];
                 const take = Math.max(1, Math.ceil(it[1] * (Math.random() < .5 ? 1 : .5)));
@@ -5685,7 +5688,7 @@
                 if (got > 0) { it[1] -= got; if (it[1] <= 0) L[i] = empty(); }
             }
         } else {                                                          // (deja algo que no le sirve)
-            const j = R.inv.findIndex(function (q, i) { return i >= 9 && !isEmpty(q) && !hitOf(q[0]) && armPart(q[0]) < 0 && !npcFood(q[0]); });
+            const j = junk;
             const e = L.findIndex(isEmpty);
             if (j >= 0 && e >= 0) { const it = R.inv[j], n = Math.max(1, Math.ceil(it[1] / 2)); L[e] = [it[0], n, it[2] || 0, it[3] || {}]; it[1] -= n; if (it[1] <= 0) R.inv[j] = empty(); }
         }
@@ -5719,8 +5722,10 @@
         if (A.k === 'mine') {                                              // ⛏ un pozo hacia abajo y luego un túnel buscando minerales
             const ore = npcNearest(m, 2, 2, function (t0, x, y) { return NPC_ORE[t0] && npcCanDig(R, x, y); });
             if (ore) { npcStartDig(id, m, d, R, ore[0], ore[1]); return true; }
+            if (!solidAt(bx, fy - 1) || m.falling) return true;               // (va cayendo por el pozo: espera)
             if (A.y0 - fy < A.depth && fy > 6) {
-                if (npcCanDig(R, bx, fy - 1)) { npcStartDig(id, m, d, R, bx, fy - 1); return true; }
+                if (npcCanDig(R, bx, fy - 1)) { d.npcGo = null; d.following = false; m.x = bx + .5; m.speedX = 0; npcStartDig(id, m, d, R, bx, fy - 1); return true; }   // (centrado en el pozo, para caer)
+                if (A.y0 - fy < 3) { d.act = null; return false; }           // (aquí no se puede hacer un pozo)
                 A.depth = A.y0 - fy;                                       // (abajo no se puede: aquí empieza el túnel)
             }
             const nx = bx + A.dir;
@@ -8548,7 +8553,7 @@
         const nw = function (d) {
             if (S.playing) {
                 const t = d && typeof d.tipo === 'string' ? d.tipo : '';
-                if (!(S.mp && t.indexOf('juego_') === 0) && t !== 'chat' && t !== 'spectator_update' && t !== 'ender_cofre') return;   // (el cofre de ender sí: es de todos)
+                if (!(S.mp && t.indexOf('juego_') === 0) && t !== 'chat' && t !== 'spectator_update' && t !== 'ender_cofre' && t !== 'grupo_mundo' && t !== 'grupo_pedir') return;   // (el cofre de ender sí: es de todos; 👥 y el grupo de chat del mundo también)
             }
             return o.apply(this, arguments);
         };
