@@ -2847,7 +2847,19 @@
                     const want = c.split(/\s+/)[1].slice(1).toLowerCase();
                     const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes : {};
                     const k = Object.keys(R || {}).find(function (q) { return String(R[q].name || '').toLowerCase() === want; });
-                    if (!k) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
+                    if (!k) {
+                        // 👻 (solo el anfitrión, que es el que ve los fantasmas) ir a donde se quedó un jugador desconectado
+                        const G = (!S.mp || roomHost() || isAdminMe()) ? (w.mbweOffline || {}) : {};
+                        const gk = Object.keys(G).find(function (q) { return G[q] && String(G[q].n || '').toLowerCase() === want && isFinite(Number(G[q].x)) && isFinite(Number(G[q].y)); });
+                        if (!gk) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
+                        const gh = G[gk], gs = Number(gh.s) || 1;
+                        if (gs !== (mbwom.currentScene || 1) && !changeDim(gs, 'cmd')) { say('[INFO] ' + tr('mpplay_tp_dim', '{name} is in another dimension.').replace('{name}', gh.n)); return; }
+                        w.worldX = Number(gh.x); w.worldY = Number(gh.y); w.xSpeed = 0; w.ySpeed = 0; w.riding = '';
+                        if (S.p) { S.p.falling = S.p.wasFalling = false; S.p.wasFallingSpeed = 0; S.p.wasFallingAndNotFalling = 0; S.p.suffocate = 0; S.p.jumpTimer = 0; }
+                        S.mine = null; camSnap(); hud.dirty = true;
+                        say('[INFO] 👻 ' + tr('play_tp_ghost', 'Teleported to where {name} was when they left.').replace('{name}', gh.n));
+                        return;
+                    }
                     const r = R[k];
                     if (r.s !== (mbwom.currentScene || 1)) { if (!changeDimension(r.s)) { say('[INFO] ' + tr('mpplay_tp_dim', '{name} is in another dimension.').replace('{name}', r.name)); return; } }
                     d[1] = String(r.tx); d[2] = String(-r.ty);
@@ -5282,8 +5294,22 @@
         bpCells(b).forEach(function (c) { if (bpDone(c)) return; left++; if (!bpFree(c)) blocked++; if (c.it) o[c.it] = (o[c.it] || 0) + 1; });
         return { items: o, blocked: blocked, left: left };
     }
+    // 🔒 lo que se guarda DENTRO del bloque (el contenido de un cofre, un horno...): solo en creativo se pone tal cual. En
+    //    supervivencia el bloque sale vacío: si no, un plano con un cofre lleno (ej. "Special Items") regalaría objetos
+    //    que no se pueden conseguir (bloques J, cetros...) a cualquiera que pusiera ese cofre.
+    const isItemArr = (a) => Array.isArray(a) && typeof a[0] === 'string' && (a.length === 2 || a.length === 3 || a.length === 4) && (a[1] == null || isFinite(Number(a[1])));
+    function bpEmptyState(s) {
+        Object.keys(s).forEach(function (k) {
+            if (k === 'type' || k === 'states1') return;
+            const v = s[k];
+            if (Array.isArray(v) && v.some(isItemArr)) s[k] = v.map(function (q) { return isItemArr(q) ? ['air', 0, 0, {}] : q; });
+            else if (isItemArr(v) && v[0] !== 'air' && Number(v[1]) > 0) s[k] = ['air', 0, 0, {}];
+        });
+        return s;
+    }
     function bpPut(c) {
         const s = Object.assign({}, c.st);
+        if (W().gamemode != 1) bpEmptyState(s);
         setBlock(c.x, c.y, s.type, s.states1);
         if (Object.keys(s).some(function (k) { return k !== 'type' && k !== 'states1'; })) { mbwom.setBlockState(c.x, c.y, s); if (typeof window.renderBlock === 'function') window.renderBlock(c.x, c.y); }
         for (let i = 0; i < 4; i++) addPart({ x: c.x + Math.random(), y: c.y + Math.random(), vx: (Math.random() - .5) * .03, vy: .02, life: 18, size: .1, col: '#ffffff', glow: true });
@@ -8209,6 +8235,13 @@
                 }
             },
             // 💾 (invitado) mis datos guardados en el mundo del anfitrión; la primera vez: aparezco en el /home o el spawn
+            guestBlank: function () {                                   // 🔒 (mp-play.js) invitado recién entrado, antes de que lleguen sus datos
+                const w = W(); if (!S.playing) return;
+                w.gamemode = 0; w.fly = false; document.body.classList.add('play-survival');
+                w.inventoryList = []; for (let i = 0; i < 45; i++) w.inventoryList.push(empty());
+                w.armors = []; for (let i = 0; i < 4; i++) w.armors.push(['air', 0, {}]);
+                closeModals(); hud.dirty = true;
+            },
             loadMine: function (data, spawn, gm0) {
                 const w = W(); if (!S.playing) return;
                 dnReset();                                              // (💥 que el cambio de vida al cargar no salga como golpe)

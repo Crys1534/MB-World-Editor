@@ -148,6 +148,9 @@
         } else {
             // la arena y la grava sueltas del mundo ya las tiró el anfitrión al empezar: aquí no se vuelven a tirar (saldrían repetidas)
             try { window.mbwPlay.state.sandCheck = new Map(); } catch (e) { /* nada */ }
+            // 🔒 mientras llegan MIS datos (los guarda el anfitrión): nada de creativo ni del inventario del Player del mundo
+            //    (el del anfitrión, o lo que se haya puesto en el editor) — en supervivencia y con las manos vacías
+            if (!M.roomHostAtStart && window.mbwPlay.net && window.mbwPlay.net.guestBlank) { try { window.mbwPlay.net.guestBlank(); } catch (e) { /* nada */ } }
             send({ tipo: 'juego_pedir', peerId: myPeer(), uid: myUid(), autor: myName() });   // entré: ¿qué ya cambió? ¿dónde estaba yo?
         }
         sendMe();
