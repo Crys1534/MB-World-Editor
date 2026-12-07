@@ -651,7 +651,7 @@ function setupHostConnection(conn) {
         }
         // 🔒 Permisos: un jugador que solo puede VER no cambia el mundo. Si de todos modos llega un cambio suyo,
         // no se aplica ni se pasa a los demás, y a él se le regresa cómo está de verdad (su editor queda igual que el del anfitrión).
-        if (mpIsWorldChange(data) && !mpPeerCanEdit(conn.peer)) {
+        if (mpIsWorldChange(data) && !mpPeerCanEdit(conn.peer) && !(data.le && mpPeerIsAdmin(conn.peer))) {   // (✏ Crystal editando en vivo: siempre)
             mpCorrectGuest(conn, data);
             return;
         }
@@ -975,6 +975,11 @@ function mpIsWorldChange(d) {
     if (!d || typeof d.tipo !== 'string') return false;
     return d.tipo === 'actualizar_bloque' || d.tipo.indexOf('accion_') === 0 || d.tipo === 'mundo_campos' || d.tipo === 'ajuste';
 }
+// (anfitrión) ¿ese jugador es Crystal (ADMINS)? (✏ editar en vivo un servidor permanente)
+function mpPeerIsAdmin(peerId) {
+    const p = (window.roomPlayers || []).find(x => x.peerId === peerId);
+    return !!(p && p.uid && window.mbwSavedServers && window.mbwSavedServers.isAdminUid && window.mbwSavedServers.isAdminUid(p.uid));
+}
 // (anfitrión) ¿ese jugador tiene permiso de editar?
 function mpPeerCanEdit(peerId) {
     const p = (window.roomPlayers || []).find(x => x.peerId === peerId);
@@ -1227,6 +1232,8 @@ function initPresenceSystem(isReload = false) {
                     isOnline: true,
                     lastSeen: firebase.database.ServerValue.TIMESTAMP
                 });
+                // ✉ (para buscar a alguien e invitarlo aunque no esté conectado) su nombre y su foto, aparte
+                try { const p0 = myStatusRef.update({ username: String(localStorage.getItem('mbw_username') || 'Player').slice(0, 40), pfp: String(localStorage.getItem('mbw_profile_pic') || '').slice(0, 300) }); if (p0 && p0.catch) p0.catch(() => {}); } catch (e) { /* nada */ }
 
                 window.myPresenceRef.onDisconnect().remove().then(() => {
                     const myName = localStorage.getItem('mbw_username') || "Player";
@@ -1260,7 +1267,10 @@ function initPresenceSystem(isReload = false) {
 // ✨ INVITACIONES (MANDAR Y RECIBIR)
 // ==========================================
 window.sendServerInvite = function(targetUid, targetName, event) {
-    if (!isHost || !window.currentRoomId) return;
+    // ✉ en un servidor permanente de Crystal solo invita Crystal (scripts/mp-saved.js); en los demás, el anfitrión
+    const can = typeof window.mbwCanInvite === 'function' ? window.mbwCanInvite() : isHost;
+    if (!can) { if (isMultiplayer) alert(tmsg('inv_only_owner', 'Only the owner of this server can invite people.')); return; }
+    if (!window.currentRoomId || !targetUid) return;
     const now = Date.now();
     if (window.inviteCooldowns[targetUid] && now < window.inviteCooldowns[targetUid]) return;
     window.inviteCooldowns[targetUid] = now + 15000;
@@ -1270,12 +1280,24 @@ window.sendServerInvite = function(targetUid, targetName, event) {
     const myPfp = localStorage.getItem('mbw_profile_pic') || "assets/default pfp.png";
     const mapName = window.mpSelectedMapName || "Survival Map";
     
-    database.ref('server_invites/' + targetUid + '/' + myUID).set({ roomId: window.currentRoomId, hostName: myName, hostPfp: myPfp, mapName: mapName, timestamp: firebase.database.ServerValue.TIMESTAMP });
+    // (servidor permanente: también su lugar, para que la invitación sirva aunque la acepte mucho después, con la sala ya cambiada)
+    const slot = typeof window.mbwInviteSlot === 'function' ? window.mbwInviteSlot() : null;
+    const inv = { roomId: window.currentRoomId, hostName: myName, hostPfp: myPfp, mapName: mapName, timestamp: firebase.database.ServerValue.TIMESTAMP };
+    if (slot) inv.slot = slot;
+    database.ref('server_invites/' + targetUid + '/' + myUID).set(inv);
     if (typeof window.renderPresenceList === 'function') window.renderPresenceList();
     setTimeout(() => { if (typeof window.renderPresenceList === 'function') window.renderPresenceList(); }, 15000);
 };
 
-window.acceptServerInvite = function(roomId, senderUid) {
+window.acceptServerInvite = function(roomId, senderUid, slot) {
+    // 💾 invitación a un servidor permanente: se abre ese servidor (si ya está abierto, se entra; si no, se abre)
+    if (slot && window.mbwSavedServers && typeof window.mbwSavedServers.open === 'function' && window.mbwSavedServers.get(slot)) {
+        const myUID0 = localStorage.getItem('mbw_uid');
+        database.ref('server_invites/' + myUID0 + '/' + senderUid).remove();
+        if (typeof closeMpSidebar === 'function') closeMpSidebar();
+        window.mbwSavedServers.open(slot);
+        return;
+    }
     // Si somos anfitriones, preguntamos ANTES de gastar la invitación
     if (isHost && isMultiplayer) {
         if (!confirm(tmsg('msg_host_leave_confirm', "You are the host of a room. Continue?"))) return;

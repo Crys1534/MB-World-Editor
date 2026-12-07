@@ -52,6 +52,18 @@
         return isOwner({ ownerUid: o.uid });
     };
 
+    // ✉ ¿puedo invitar gente a este servidor? En un servidor permanente de Crystal: SOLO Crystal (aunque no sea la anfitriona
+    //    de la sala en ese momento). En los demás: el anfitrión, como siempre.
+    window.mbwCanInvite = function () {
+        if (!inMp()) return false;
+        const cfg = amHost() ? { slot: window.mpSlot, slotOwner: window.mpSlotOwner } : (window.mpRoomCfg || {});
+        if (okSlot(cfg.slot) && cfg.slotOwner && cfg.slotOwner.uid && isAdminUid(cfg.slotOwner.uid)) return isAdmin();
+        return amHost();
+    };
+    window.mbwInviteSlot = function () {                               // (el lugar del servidor permanente en el que estoy, si es uno)
+        const cfg = amHost() ? { slot: window.mpSlot } : (window.mpRoomCfg || {});
+        return inMp() && okSlot(cfg.slot) ? cfg.slot : null;
+    };
     // 👑 ¿soy el CREADOR del servidor permanente en el que estoy? (aunque lo haya abierto otro y yo haya entrado de invitado)
     window.mbwIsSlotOwner = function () {
         if (!inMp()) return false;

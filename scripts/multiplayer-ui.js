@@ -221,7 +221,7 @@ window.renderPresenceList = function() {
                 actionBtn = `<button onclick="kickPlayer('${u.uid}', '${nmJs}')" style="background: #e74c3c; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; color: white; font-size: 16px; transition: 0.2s;" onmouseover="this.style.background='#c0392b'" onmouseout="this.style.background='#e74c3c'" title="${tt('mp_kick_tip', 'Kick from the server')}">🥾 Kick</button>`
                     + `<button onclick="banPlayer('${u.uid}', '${nmJs}')" style="background: #8e1b10; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; color: white; font-size: 16px;" title="${tt('mp_ban_tip', 'Ban: cannot join this world again')}">🚫 Ban</button>`
                     + `<button onclick="mutePlayer('${u.uid}', '${nmJs}')" style="background: ${muted ? '#7f8c8d' : '#d35400'}; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; color: white; font-size: 16px;" title="${tt('mp_mute_tip', 'Mute / unmute in the chat')}">${muted ? '🔊 Unmute' : '🔇 Mute'}</button>`;
-            } else {
+            } else if (typeof window.mbwCanInvite !== 'function' || window.mbwCanInvite()) {   // (✉ en un servidor de Crystal: solo ella)
                 if (window.inviteCooldowns[u.uid] && now < window.inviteCooldowns[u.uid]) {
                     actionBtn = `<button style="background: #7f8c8d; border: none; padding: 6px 10px; border-radius: 4px; cursor: not-allowed; color: white; font-size: 16px;" disabled>⏳ Wait...</button>`;
                 } else {
@@ -307,8 +307,11 @@ window.renderServerInvites = function(container) {
         const visibleInvites = invites ? Object.keys(invites).filter(k => !window.isBlocked(k)) : [];
         if (visibleInvites.length === 0) { container.innerHTML = '<p style="color: var(--dc-text-muted, #bdc3c7); text-align: center; font-size: 24px;">No notifications yet.</p>'; return; }
 
+        const E = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         visibleInvites.reverse().forEach(senderUid => {
-            let inv = invites[senderUid];
+            const inv0 = invites[senderUid] || {};
+            const inv = { hostPfp: E(inv0.hostPfp), hostName: E(inv0.hostName), mapName: E(inv0.mapName), roomId: E(inv0.roomId), slot: /^slot\d$/.test(String(inv0.slot || '')) ? inv0.slot : '' };
+            senderUid = E(senderUid);
             container.innerHTML += `
                 <div style="background: var(--dc-bg-tertiary, rgba(0,0,0,0.2)); padding: 10px; display: flex; align-items: center; gap: 10px; border-radius: 4px; border-left: 3px solid var(--dc-brand, #9b59b6);">
                     <div style="width: 40px; height: 40px; border-radius: 50%; background-image: url('${inv.hostPfp}'); background-size: cover; background-position: center; border: 2px solid white;"></div>
@@ -316,7 +319,7 @@ window.renderServerInvites = function(container) {
                         <div style="color: var(--dc-text-strong, white); font-size: 24px; font-weight: bold; margin-bottom: 2px;">${inv.hostName}</div>
                         <div style="color: var(--dc-text-muted, #bdc3c7); font-size: 16px; font-family: Arial; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px;">Map: ${inv.mapName}</div>
                         <div style="display: flex; gap: 5px;">
-                            <button onclick="acceptServerInvite('${inv.roomId}', '${senderUid}')" style="background: var(--dc-brand, #9b59b6); color: var(--dc-on-brand, white); border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;">Join</button>
+                            <button onclick="acceptServerInvite('${inv.roomId}', '${senderUid}', '${inv.slot}')" style="background: var(--dc-brand, #9b59b6); color: var(--dc-on-brand, white); border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;">Join</button>
                             <button onclick="declineServerInvite('${senderUid}'); openMpSidebar('invites');" style="background: #7f8c8d; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;">X</button>
                         </div>
                     </div>

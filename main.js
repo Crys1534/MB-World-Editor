@@ -1822,6 +1822,8 @@ function mainLoop(ts) {
     drawPlayer();
     if (window.mbwDarkness) window.mbwDarkness.draw(ctx);   // 🌑 oscuridad bajo tierra + auras de luz + 🗺️ franja de biomas (scripts/darkness.js)
     if (window.mbwPlay && window.mbwPlay.overDark) { try { window.mbwPlay.overDark(ctx); } catch (e) { /* nada */ } }
+    // ✏ (Crystal editando en vivo) los jugadores, los mobs que se mueven y los fantasmas de los desconectados
+    if (!window.mbwPlaying && window.mbwMpPlay && window.mbwMpPlay.live) { try { window.mbwMpPlay.mobLerp(); window.mbwMpPlay.draw(); worldDirty = true; } catch (e) { /* nada */ } }
     if (window.mbwDeathMarks) { try { window.mbwDeathMarks(ctx); } catch (e) { /* nada */ } }   // 💀 (editor) dónde murió cada jugador   // 💥🔍 (mods: números de daño y escáner de minerales, encima de la oscuridad)
     if (window.mbwPlayerPick) { try { window.mbwPlayerPick.drawGhost(); } catch (e) { /* nada */ } }   // 📍 Player fantasma al elegir su posición (scripts/player-pick.js)
 

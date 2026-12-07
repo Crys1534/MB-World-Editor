@@ -61,6 +61,7 @@
         if (picker) { closePicker(); return; }
         if (window.mbwServerMap && window.mbwServerMap.isMap && window.mbwServerMap.isMap()) { alert(tr('it_server_map', 'This is a server map: it cannot be edited, so you cannot invite people to edit it.')); return; }
         if (inMp() && !amHost()) { alert(tr('it_not_host', 'You are in someone else\'s room: only the host can invite.')); return; }
+        if (inMp() && typeof window.mbwCanInvite === 'function' && !window.mbwCanInvite()) { alert(tr('inv_only_owner', 'Only the owner of this server can invite people.')); return; }
         const b = ensureButton(); if (!b) return;
         picker = document.createElement('div'); picker.id = 'it-picker'; picker.className = 'it-picker';
         picker.innerHTML = '<div class="it-head">' + esc(tr('it_title', 'Invite to edit your map')) + '</div>' +

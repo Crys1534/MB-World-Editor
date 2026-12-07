@@ -4623,3 +4623,19 @@ body.is-touch #mbw-play-hud .ph-area .ph-shop-btn { width: 48px; height: 48px; }
 body.mbw-mob-browse #mobs-modal { z-index: 9850 !important; }
 body.mbw-mob-browse #custom-mob-modal { z-index: 9860 !important; }
 body.mbw-mob-browse #inventory-modal { z-index: 9870 !important; }
+/* ✏ editar en vivo (Crystal): la barra de arriba en el editor y el aviso para los que juegan */
+#mbw-live-bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9700; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; background: rgba(28, 22, 48, .94); color: #fff; border: 2px solid #b48cff; border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.45); font: 600 14px 'Segoe UI', Arial, sans-serif; max-width: calc(100vw - 24px); }
+#mbw-live-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mbw-live-bar .mbw-live-back { flex: 0 0 auto; padding: 6px 12px; border: 0; border-radius: 8px; background: #43b047; color: #fff; font: 700 14px 'Segoe UI', Arial, sans-serif; cursor: pointer; }
+#mbw-live-bar .mbw-live-back:hover { background: #4fc553; }
+#mbw-live-badge { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9600; padding: 5px 12px; border-radius: 999px; background: rgba(28, 22, 48, .82); color: #e6d9ff; border: 1px solid rgba(180,140,255,.7); font: 600 13px 'Segoe UI', Arial, sans-serif; pointer-events: none; white-space: nowrap; }
+#mbw-play-pause .pm-live, .pm-btn.pm-live { background: #6c4bb5; color: #fff; }
+/* ✉ invitar: buscar jugadores (también desconectados) */
+.pm-invite { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pm-inv-search { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; font: 14px 'Segoe UI', Arial, sans-serif; outline: none; }
+.pm-inv-search:focus { border-color: #b48cff; }
+.pm-inv-res { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.pm-inv-res .pm-prow .pm-pl-name { flex: 1 1 auto; }
+.pm-inv-dot { flex: 0 0 auto; color: #777; font-size: 11px; }
+.pm-inv-dot.on { color: #43d156; }
+.pm-inv-res .pm-pl-tag { color: #4a4a4a; font-size: 12px; font-style: italic; }

@@ -126,6 +126,7 @@
     // ¿la partida ya la lleva otro? (el anfitrión salió de jugar y la partida siguió con otro jugador al mando)
     function otherLeads() { return !!(M.session && M.leaderPeer && M.leaderPeer !== myPeer() && Date.now() - M.lastAlive < ALIVE_MS * 3); }
     M.afterStart = function () {
+        if (M.live) M.liveStop(true);                                    // (✏ volvió a jugar con el botón Play del editor)
         M.on = true; M.role = ((amHost() || M.startLead) && !otherLeads()) ? 'host' : 'guest'; M.conn = g('miConexionAlHost');
         M.startLead = false;
         M.roomHostAtStart = amHost();
@@ -174,7 +175,7 @@
             }
             M.changes = new Map();
         }
-        send({ tipo: 'juego_salir', peerId: myPeer(), autor: myName() });
+        send({ tipo: 'juego_salir', peerId: myPeer(), autor: myName(), ed: M.liveLeaving ? 1 : 0 });   // (ed: se fue a editar en vivo: sin fantasma)
         clearInterval(M.timer); clearInterval(M.alive); M.timer = 0; M.alive = 0;
         M.on = false; M.remotes = {}; M.mobT = new Map(); M.mobSig = new Map(); M.mobSent = new Set();
     };
@@ -184,8 +185,99 @@
         q.forEach(function (d) { try { window.recibirMensajeDeRed(d); } catch (e) { console.error('mp-play queue', e); } });
         // (ya no se manda el mundo a todos al salir: cada quien se queda con su copia; los demás pueden seguir jugando)
         if (typeof window.mpResetWorldWatch === 'function') { try { window.mpResetWorldWatch(); } catch (e) { /* nada */ } }
-        if (M.session) showBanner();
+        if (M.session && !M.live) showBanner();
     };
+
+    // ------------------------------------------------------------------ ✏ EDITAR EN VIVO (solo Crystal, solo servidores permanentes)
+    //  Desde la pausa, "Edit live": sale del Modo Jugar SIN salir del servidor (su personaje desaparece, sin fantasma) y edita
+    //  con el editor. Lo que cambia llega al momento a los que juegan (bloques, cofres, rellenos, mobs) y lo que hacen ellos
+    //  aparece en su editor. Ella ve a los jugadores y los fantasmas de los desconectados; ellos ven su cursor y el aviso
+    //  "Crystal está editando el mundo". "▶ Back to play" la regresa a jugar donde estaba.
+    const isAdminMe = () => !!(window.mbwSavedServers && window.mbwSavedServers.isAdmin && window.mbwSavedServers.isAdmin());
+    const permWorld = () => !!(window.mbwIsPermServerWorld && typeof mbwom !== 'undefined' && window.mbwIsPermServerWorld(mbwom.world));
+    M.canLive = function () { return inMp() && !!window.mpServerKind && permWorld() && isAdminMe(); };
+    M.live = false;
+    M.liveStart = function () {
+        if (!M.canLive() || M.live) return false;
+        M.liveLeaving = true;
+        try { if (playing() && typeof window.mbwStopPlay === 'function') window.mbwStopPlay({ keep: true }); } finally { M.liveLeaving = false; }
+        M.live = true; M.role = 'guest'; M.remotes = M.remotes || {};
+        M.mobT = M.mobT || new Map(); M.known = M.known || new Map();
+        hideBanner(); M.autoJoin = false;
+        send({ tipo: 'juego_live', on: 1, autor: myName(), peerId: myPeer() });
+        clearInterval(M.liveT); M.liveT = setInterval(function () { if (!M.live || !inMp()) { if (M.live) M.liveStop(true); return; } send({ tipo: 'juego_live', on: 1, autor: myName(), peerId: myPeer() }); }, 4000);
+        liveBar(true);
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return true;
+    };
+    M.liveStop = function (noPlay) {
+        if (!M.live) return;
+        M.live = false; clearInterval(M.liveT); M.liveT = 0;
+        send({ tipo: 'juego_live', on: 0, autor: myName(), peerId: myPeer() });
+        liveBar(false); M.remotes = {};
+        if (!noPlay && inMp() && typeof window.mbwStartPlay === 'function') window.mbwStartPlay();
+    };
+    function liveBar(on) {
+        let b = document.getElementById('mbw-live-bar');
+        if (!on) { if (b) b.remove(); document.body.classList.remove('mbw-live-edit'); return; }
+        document.body.classList.add('mbw-live-edit');
+        if (b) return;
+        b = document.createElement('div'); b.id = 'mbw-live-bar';
+        const t = document.createElement('span'); t.textContent = '✏ ' + tr('live_bar', 'Live editing: the players see your changes right away'); b.appendChild(t);
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'mbw-live-back'; k.textContent = '▶ ' + tr('live_back', 'Back to play');
+        k.addEventListener('click', function () { M.liveStop(); });
+        b.appendChild(k); document.body.appendChild(b);
+    }
+    // (los que juegan) aplicar al momento lo que cambia Crystal en su editor
+    function liveApply(d) {
+        const sc = Number(d.scene) || 1;
+        if (d.tipo === 'actualizar_bloque') applyBlocks(sc, [[d.x, d.y, d.estado || {}]]);
+        else if (d.tipo === 'accion_lote' && Array.isArray(d.cambios)) applyBlocks(sc, d.cambios.map(function (c) { return [c[0], c[1], c[2] || {}]; }));
+        else if (/^accion_(spawn|eliminar|mover)_mob/.test(d.tipo)) {
+            if (M.role !== 'host' || sc !== curScene() || !mbwom.mobs) return;          // (los mobs los lleva el que lleva la partida)
+            if (d.tipo === 'accion_spawn_mob' && d.mob) mbwom.mobs[d.id] = JSON.parse(JSON.stringify(d.mob));
+            else if (d.tipo === 'accion_eliminar_mob') delete mbwom.mobs[d.id];
+            else if (mbwom.mobs[d.id] && isFinite(Number(d.x)) && isFinite(Number(d.y))) { mbwom.mobs[d.id].x = Number(d.x); mbwom.mobs[d.id].y = Number(d.y); }
+        } else return;                                                            // (ajustes del mundo: al terminar, como siempre)
+        if (sc === curScene() && window.mbwPlay && window.mbwPlay.net && window.mbwPlay.net.unstuck) window.mbwPlay.net.unstuck();
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+    }
+    // (los que juegan) el aviso de arriba mientras Crystal edita
+    function liveNotice(d) {
+        if (d.peerId === myPeer()) return;
+        const was = !!(M.liveBy && Date.now() - M.liveBy.t < 12000);
+        if (d.on) { M.liveBy = { name: String(d.autor || 'Crystal').slice(0, 40), t: Date.now() }; if (!was && M.on) sysSay('✏ ' + tr('live_on', '{name} is editing the world').replace('{name}', M.liveBy.name)); }
+        else { if (was && M.on) sysSay('▶ ' + tr('live_off', '{name} stopped editing the world').replace('{name}', M.liveBy.name)); M.liveBy = null; }
+        liveBadge();
+    }
+    function liveBadge() {
+        const on = !!(M.liveBy && Date.now() - M.liveBy.t < 12000 && M.on);
+        let b = document.getElementById('mbw-live-badge');
+        if (!on) { if (b) b.remove(); return; }
+        if (!b) { b = document.createElement('div'); b.id = 'mbw-live-badge'; document.body.appendChild(b); }
+        b.textContent = '✏ ' + tr('live_on', '{name} is editing the world').replace('{name}', M.liveBy.name);
+    }
+    setInterval(liveBadge, 3000);
+    M.liveBadge = liveBadge;
+    // (Crystal) lo que manda su editor mientras edita en vivo lleva la marca "le"
+    (function wrapSend() {
+        const t0 = setInterval(function () {
+            if (typeof window.enviarMensajeEnRed !== 'function' || window.enviarMensajeEnRed.__live) return;
+            const o = window.enviarMensajeEnRed;
+            const nw = function (d) { if (M.live && d && typeof d === 'object' && typeof g('mpIsWorldChange') === 'function' && g('mpIsWorldChange')(d)) d.le = 1; return o.apply(this, arguments); };
+            nw.__live = true; window.enviarMensajeEnRed = nw;
+            try { enviarMensajeEnRed = nw; } catch (e) { /* nada */ }
+            clearInterval(t0);
+        }, 500);
+    })();
+    (function wrapCanEdit() {
+        const t0 = setInterval(function () {
+            if (typeof window.mpCanEdit !== 'function' || window.mpCanEdit.__live) return;
+            const o = window.mpCanEdit;
+            const nw = function () { if (M.live) return true; return o.apply(this, arguments); };
+            nw.__live = true; window.mpCanEdit = nw; clearInterval(t0);
+        }, 500);
+    })();
 
     // ------------------------------------------------------------------ cada 100 ms mientras se juega
     function tick() {
@@ -224,7 +316,7 @@
         if (typeof worldDirty !== 'undefined') worldDirty = true;
     }
     function drawGhosts(c2, frank) {
-        const w = mbwom.world, G = w && w.mbweOffline; if (!G || typeof G !== 'object' || !amHost()) return;
+        const w = mbwom.world, G = w && w.mbweOffline; if (!G || typeof G !== 'object' || !(amHost() || M.live)) return;
         const on = {}; Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; if (r.uid) on[r.uid] = 1; if (r.name) on['n:' + r.name] = 1; });
         const sc = curScene(), pw = tileSize * 16 / 11, ph = tileSize * 2;
         Object.keys(G).forEach(function (k) {
@@ -445,7 +537,7 @@
         }
         if (t === 'juego_salir') {
             const r = M.remotes[d.peerId];
-            ghostSave(r);                                                // 👻 (anfitrión) su skin se queda donde estaba
+            if (!d.ed) ghostSave(r);                                     // 👻 (anfitrión) su skin se queda donde estaba (no si se fue a editar en vivo)
             if (M.on && r) sysSay('← ' + tr('mpplay_left', '{name} left the game').replace('{name}', r.name || 'Player'));
             delete M.remotes[d.peerId]; if (typeof worldDirty !== 'undefined') worldDirty = true; return;
         }
@@ -460,6 +552,14 @@
         }
         // (anfitrión) los datos del Player de un invitado: se guardan aunque yo ya haya terminado (llegan justo al terminar)
         if (t === 'juego_guardo') { if ((amHost() || (M.on && M.role === 'host')) && d.uid) storePlayer(String(d.uid), d.autor, d.data); return; }
+        // ✏ (Crystal editando en vivo) lo que pasa en la partida se ve en su editor: bloques, jugadores, mobs
+        if (M.live && !M.on) {
+            if (t === 'juego_bloques' || t === 'juego_cambios') { applyBlocks(Number(d.s) || 1, d.c); return; }
+            if (t === 'juego_jugador') { onPlayer(d); return; }
+            if (t === 'juego_mobs') { applyMobs(d); return; }
+            return;
+        }
+        if (t === 'juego_live') { liveNotice(d); return; }               // ✏ "Crystal está editando el mundo"
         if (!M.on) return;                                            // (lo de abajo solo sirve jugando)
         if (t === 'juego_jugador') { onPlayer(d); return; }
         if (t === 'juego_inv_pedir' || t === 'juego_inv' || t === 'juego_inv_poner') { if (window.mbwMpInv) window.mbwMpInv.onNet(d); return; }   // 🎒
@@ -616,7 +716,7 @@
     }
     // (invitado) en cada paso del juego: los mobs se deslizan hacia donde dijo el anfitrión
     M.mobLerp = function () {
-        if (!M.on || M.role !== 'guest' || !mbwom.mobs) return;
+        if (!(M.on || M.live) || M.role !== 'guest' || !mbwom.mobs) return;
         const now = Date.now();
         M.mobT.forEach(function (t, id) {
             const m = mbwom.mobs[id]; if (!m) { M.mobT.delete(id); return; }
@@ -657,7 +757,7 @@
 
     // ------------------------------------------------------------------ dibujar a los demás (play-mode.js lo llama en cada cuadro)
     M.draw = function () {
-        if (!M.on) return;
+        if (!M.on && !M.live) return;
         const frank = window.mbwPlay && window.mbwPlay.frank;
         const c2 = window.ctx || (typeof ctx !== 'undefined' ? ctx : null);
         if (!c2 || !frank || !(frank.complete && frank.naturalWidth >= 272)) return;
@@ -711,7 +811,7 @@
 
     // ------------------------------------------------------------------ aviso "hay partida: ▶ Join"
     function showBanner() {
-        if (M.banner || M.on || (amHost() && !otherLeads())) return;
+        if (M.banner || M.on || M.live || (amHost() && !otherLeads())) return;
         const b = document.createElement('div');
         b.className = 'mpplay-banner';
         const t = document.createElement('span');
@@ -734,7 +834,7 @@
     // "Save and Quit" ya no te mete otra vez: te queda el botón "Join".
     function tryAutoJoin() {
         if (!M.autoJoin) return;
-        if (M.on || amHost() || !inMp()) { M.autoJoin = false; return; }   // (el anfitrión que salió de jugar: le queda el botón Join)
+        if (M.on || M.live || amHost() || !inMp()) { M.autoJoin = false; return; }   // (el anfitrión que salió de jugar: le queda el botón Join)
         if (!M.session || Date.now() - M.lastAlive > ALIVE_MS * 3) return;
         if (!onServerTab() || window.mpMapDownload || typeof mbwom === 'undefined' || !mbwom.scene) return;   // (espera a que termine de bajar el mapa / a volver a la pestaña del servidor)
         if (window.mpJoinAt && !(window.mpMapAt > window.mpJoinAt) && Date.now() - window.mpJoinAt < 30000) return;   // (recién entré: todavía no llega el mapa)
@@ -766,6 +866,7 @@
             const o = window.recibirMensajeDeRed;
             const nw = function (d) {
                 if (d && typeof d.tipo === 'string' && d.tipo.indexOf('juego_') === 0) { try { onMessage(d); } catch (e) { console.error('mp-play', e); } return; }
+                if (M.on && d && d.le && typeof g('mpIsWorldChange') === 'function' && g('mpIsWorldChange')(d)) { try { liveApply(d); } catch (e) { console.error('live edit', e); } return; }   // ✏ en vivo
                 if (M.on && typeof g('mpIsWorldChange') === 'function' && g('mpIsWorldChange')(d)) { M.queue.push(JSON.parse(JSON.stringify(d))); return; }
                 if (M.on && d && d.tipo === 'chat' && d.texto != null && window.mbwPlay && window.mbwPlay.net) {
                     try { window.mbwPlay.net.say((d.autor && d.autor !== 'System' ? '<' + d.autor + '> ' : '') + String(d.texto)); } catch (e) { /* nada */ }

@@ -883,6 +883,17 @@
                 } else if (w.fly && c && !P.falling) { w.ySpeed = migSpeed(7); w.worldY -= .1167; }
             }
             if (w.gamemode == 1 && w.fly && key2('down')) w.ySpeed -= migAcc(30, .7);
+            // 🦘 (mod Double Jump) en el aire, volver a presionar saltar = otro salto (uno solo hasta tocar el suelo)
+            const upNow = !!key2('up');
+            if (!P.falling) P.djUsed = false;
+            else if (upNow && !P.upPrev && !P.djUsed && c && !w.fly && w.gamemode != 3 && modOn('doublejump') && bd(fg(bx, by + 1), 'liquidCollision') != 1 && bd(fg(bx, by), 'climbable') != 1 && fg(bx, by) !== 'web') {
+                P.djUsed = true;
+                const dj = 13 + 3 * effLv('jumpboost');
+                w.ySpeed = migSpeed(dj); w.worldY -= dj / 2 / 30;
+                for (let i = 0; i < 7; i++) addPart({ x: w.worldX + (Math.random() - .5) * .7, y: -w.worldY + Math.random() * .2, vx: (Math.random() - .5) * .04, vy: -.005, life: 18, size: .13, col: 'rgba(255,255,255,.85)', glow: false });
+                snd('pop', { vary: .3 });
+            }
+            P.upPrev = upNow;
         }
         // 🔊 pasos: cada cuadro que se camina suena el bloque de abajo (Game: distanceX > 1 -> blockSound)
         if (!w.fly && w.gamemode != 3 && !(w.dead > 0)) {
@@ -4227,6 +4238,7 @@
         { id: 'orescan', icon: ['compass'], name: ['mod_orescan', 'Ore Scanner'], desc: ['mod_orescan_d', 'Choose the ore you are looking for and the ones near you glow, even through walls and in the dark.'] },
         { id: 'buildthis', icon: ['craft'], name: ['mod_buildthis', 'Build This'], desc: ['mod_buildthis_d', 'Choose a structure in the Structures Browser and place it as a gray ghost blueprint. Stand inside it and right-click with the materials to build it block by block.'] },
         { id: 'healthbars', icon: ['potion', { type: 'healing' }], name: ['mod_healthbars', 'Health Bars'], desc: ['mod_healthbars_d', 'Point at a mob or a player to see their health (and a player\'s hunger). The ones you hit show it for 3 seconds. Without this mod, no bars are shown.'] },
+        { id: 'doublejump', icon: ['feather'], name: ['mod_doublejump', 'Double Jump'], desc: ['mod_doublejump_d', 'Jump again in the air: press jump a second time while you are jumping or falling. One extra jump each time before you land.'] },
         { id: 'shop', icon: ['gi'], name: ['mod_shop', 'Shop'], desc: ['mod_shop_d', 'Players put items from their inventory on sale and the price is another item: a trade! What buyers pay waits for the seller to collect it.'] },
         { id: 'villagers', icon: ['topaz'], name: ['mod_villagers', 'Villagers'], desc: ['mod_villagers_d', 'Villagers that get a job from a nearby job block and trade with you for topaz. They level up, have babies if there are beds, and zombies can infect them.'] }
     ];
@@ -8268,6 +8280,14 @@
                 }
             },
             // 💾 (invitado) mis datos guardados en el mundo del anfitrión; la primera vez: aparezco en el /home o el spawn
+            unstuck: function () {                                      // ✏ (editar en vivo) si me pusieron un bloque encima: subo hasta quedar libre
+                const w = W(); if (!S.playing || w.gamemode == 3) return false;
+                const x = Math.floor(w.worldX); let y = Math.floor(-w.worldY + .1), n = 0;
+                if (!solidAt(x, y) && !solidAt(x, y + 1)) return false;
+                while (n++ < 128 && (solidAt(x, y) || solidAt(x, y + 1))) y++;
+                w.worldY = -y; w.ySpeed = 0; if (S.p) { S.p.suffocate = 0; S.p.falling = false; }
+                camSnap(); hud.dirty = true; return true;
+            },
             guestBlank: function () {                                   // 🔒 (mp-play.js) invitado recién entrado, antes de que lleguen sus datos
                 const w = W(); if (!S.playing) return;
                 w.gamemode = 0; w.fly = false; document.body.classList.add('play-survival');

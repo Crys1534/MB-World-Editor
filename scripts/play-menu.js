@@ -97,15 +97,26 @@
             left.appendChild(btn(tr('pm_options', 'Options'), '', function () { show('options'); }));
             if (window.mbwAch) left.appendChild(btn('🏆 ' + tr('pm_ach', 'Achievements'), '', function () { show('ach'); }));
             if (hostOfRoom()) left.appendChild(btn(tr('pm_server', 'Server settings'), '', function () { show('server'); }));
+            else if (typeof window.mbwCanInvite === 'function' && window.mbwCanInvite()) left.appendChild(btn('✉ ' + tr('pm_invite_title2', 'Invite players'), '', function () { show('invite'); }));
             else if (P() && P().mods) left.appendChild(btn('🧩 ' + tr('pm_mods', 'Mods'), '', function () { show('mods'); }));
             const guest = M() && M().on && M().role === 'guest';
             const test = !!(P() && P().isTest && P().isTest());
             const srv = !test && typeof isMultiplayer !== 'undefined' && isMultiplayer && !!window.mpServerKind;   // 🚪 en un servidor: se sale por completo
             const perm = srv && !!(window.mbwIsPermServerWorld && typeof mbwom !== 'undefined' && window.mbwIsPermServerWorld(mbwom.world));
+            // ✏ (solo Crystal, en un servidor permanente) editar el mundo en vivo sin salir del servidor
+            if (!test && M() && M().canLive && M().canLive()) {
+                left.appendChild(btn('✏ ' + tr('pm_live', 'Edit live'), 'pm-live', function () { close(); setTimeout(function () { M().liveStart(); }, 30); }));
+                left.appendChild(el('p', 'pm-hint', tr('pm_live_hint', 'Only you: go to the editor without leaving the server. The players see your changes right away.')));
+            }
             left.appendChild(btn(test ? '🧪 ' + tr('pm_quit_test', 'Quit test (nothing is saved)') : srv ? tr('pm_quit_server', 'Save and leave the server') : guest ? tr('pm_quit_guest', 'Save and Quit (leave the game)') : tr('pm_quit', 'Save and Quit'), 'pm-quit', function () { closeNow(); if (P() && P().saveAndQuit) P().saveAndQuit(); }));
             if (srv) left.appendChild(el('p', 'pm-hint', perm ? tr('pm_quit_server_perm_hint', 'You leave the server completely and its tab closes. This permanent server is saved online only (never in My Worlds). The others keep playing.') : tr('pm_quit_server_hint', 'You leave the server completely and its tab closes. Your copy of the world is saved in My Worlds. The others keep playing.')));
             else
             left.appendChild(el('p', 'pm-hint', test ? tr('pm_quit_test_hint', 'This is a test: when you leave, the world goes back to how it was before playing.') : guest ? tr('pm_quit_guest_hint2', 'Everything that happened is saved in your copy of the world (and your Player in the host\'s). The others keep playing.') : inRoom() ? tr('pm_quit_host_hint', 'Everything that happened is saved in your world. The others keep playing (one of them takes over the game).') : tr('pm_quit_hint', 'Everything that happened while playing is saved. How the world was before playing stays in the version history (Play mode column).')));
+        } else if (p === 'invite') {
+            left.appendChild(el('h2', 'pm-title', '✉ ' + tr('pm_invite_title2', 'Invite players')));
+            const ib = inviteBox((window.roomPlayers || []).filter(function (q) { return q && q.uid; }));
+            if (ib) left.appendChild(ib);
+            left.appendChild(btn('← ' + tr('pm_done', 'Done'), 'pm-primary', function () { show('main'); }));
         } else if (p === 'options') {
             left.appendChild(el('h2', 'pm-title', tr('pm_options', 'Options')));
             left.appendChild(optionsForm());
@@ -446,21 +457,67 @@
                 box.appendChild(r);
             });
         }
-        const users = window.lastKnownUsers || {};
+        const ib = inviteBox(inRoom); if (ib) box.appendChild(ib);
+        return box;
+    }
+    // ✉ invitar: buscar a cualquiera (conectado o no) e invitarlo. En un servidor permanente de Crystal solo ella puede.
+    //    Los que no están conectados ven la invitación cuando entran (🔔); si es un servidor permanente, sirve aunque la sala cambie.
+    let dirCache = null, dirAt = 0;
+    function loadDir() {
+        if (dirCache && Date.now() - dirAt < 120000) return Promise.resolve(dirCache);
+        const out = {};
+        try {   // (todos los que alguna vez entraron a un servidor permanente)
+            const L = (window.mbwSavedServers && window.mbwSavedServers.list && window.mbwSavedServers.list()) || {};
+            Object.keys(L).forEach(function (k) { const R = (L[k] && L[k].roster) || {}; Object.keys(R).forEach(function (u) { if (R[u] && R[u].name) out[u] = { uid: u, name: String(R[u].name), last: R[u].last || 0 }; }); });
+        } catch (e) { /* nada */ }
+        const db = typeof database !== 'undefined' ? database : null;
+        if (!db) { dirCache = out; dirAt = Date.now(); return Promise.resolve(out); }
+        return db.ref('users_status').once('value').then(function (snap) {
+            const S0 = snap.val() || {};
+            Object.keys(S0).forEach(function (u) { const q = S0[u]; if (q && q.username) out[u] = { uid: u, name: String(q.username), last: q.lastSeen || 0, pfp: q.pfp }; });
+            dirCache = out; dirAt = Date.now(); return out;
+        }).catch(function () { dirCache = out; dirAt = Date.now(); return out; });
+    }
+    function inviteBox(inRoomList) {
+        if (typeof window.mbwCanInvite === 'function' ? !window.mbwCanInvite() : !hostOfRoom()) return null;
+        const me = localStorage.getItem('mbw_uid');
+        const box = el('div', 'pm-invite');
+        box.appendChild(el('div', 'pm-sub', '✉ ' + tr('pm_invite_title2', 'Invite players')));
+        const inp = document.createElement('input'); inp.type = 'search'; inp.className = 'pm-inv-search'; inp.placeholder = tr('pm_invite_search', 'Search a player (also offline)...'); inp.autocomplete = 'off';
+        inp.addEventListener('keydown', function (e) { e.stopPropagation(); });
+        box.appendChild(inp);
+        const res = el('div', 'pm-inv-res'); box.appendChild(res);
+        const inSet = new Set((inRoomList || []).map(function (q) { return q.uid; }));
         const friends = (typeof misAmigosConfirmados !== 'undefined' && Array.isArray(misAmigosConfirmados)) ? misAmigosConfirmados : [];
-        const inSet = new Set(inRoom.map(function (q) { return q.uid; }));
-        const list = Object.keys(users).map(function (k) { return users[k]; }).filter(function (u) { return u && u.uid && u.uid !== me && !inSet.has(u.uid) && !(window.isBlocked && window.isBlocked(u.uid)); })
-            .sort(function (a, b) { return (friends.includes(b.uid) ? 1 : 0) - (friends.includes(a.uid) ? 1 : 0) || String(a.username || '').localeCompare(String(b.username || '')); }).slice(0, 30);
-        box.appendChild(el('div', 'pm-sub', tr('pm_invite_title', 'Invite (online now)')));
-        if (!list.length) box.appendChild(el('div', 'pm-pl-note', tr('pm_nobody_online', 'Nobody else is online right now.')));
-        const now = Date.now();
-        list.forEach(function (u) {
-            const r = el('div', 'pm-prow'); r.appendChild(el('span', 'pm-pl-name', String(u.username || 'Player') + (friends.includes(u.uid) ? ' ⭐' : '')));
-            const sent = window.inviteCooldowns && window.inviteCooldowns[u.uid] && now < window.inviteCooldowns[u.uid];
-            const b = btn(sent ? '✓ ' + tr('pm_invited', 'Invited') : tr('pm_invite', 'Invite'), 'pm-mini pm-inv', function () { if (typeof window.sendServerInvite === 'function') window.sendServerInvite(u.uid, String(u.username || 'Player')); b.textContent = '✓ ' + tr('pm_invited', 'Invited'); b.disabled = true; });
-            if (sent) b.disabled = true;
-            r.appendChild(b); box.appendChild(r);
-        });
+        function paint() {
+            const q = String(inp.value || '').trim().toLowerCase();
+            const online = window.lastKnownUsers || {}, all = {};
+            Object.keys(dirCache || {}).forEach(function (u) { all[u] = Object.assign({}, dirCache[u], { online: false }); });
+            Object.keys(online).forEach(function (k) { const u = online[k]; if (u && u.uid) all[u.uid] = Object.assign(all[u.uid] || {}, { uid: u.uid, name: String(u.username || (all[u.uid] && all[u.uid].name) || 'Player'), online: true }); });
+            let L = Object.keys(all).map(function (u) { return all[u]; }).filter(function (u) { return u.uid && u.uid !== me && !inSet.has(u.uid) && !(window.isBlocked && window.isBlocked(u.uid)) && !/^zztest_/.test(u.uid); });
+            if (q) L = L.filter(function (u) { return String(u.name || '').toLowerCase().indexOf(q) >= 0; });
+            else L = L.filter(function (u) { return u.online; });
+            L.sort(function (a, b) { return (b.online ? 1 : 0) - (a.online ? 1 : 0) || (friends.includes(b.uid) ? 1 : 0) - (friends.includes(a.uid) ? 1 : 0) || String(a.name).localeCompare(String(b.name)); });
+            res.textContent = '';
+            if (!L.length) { res.appendChild(el('div', 'pm-pl-note', q ? tr('pm_invite_none', 'Nobody with that name.') : tr('pm_invite_hint', 'Nobody else is online right now. Type a name to find people who are offline.'))); return; }
+            const now = Date.now();
+            L.slice(0, 30).forEach(function (u) {
+                const r = el('div', 'pm-prow');
+                r.appendChild(el('span', 'pm-inv-dot' + (u.online ? ' on' : ''), '●'));
+                r.appendChild(el('span', 'pm-pl-name', String(u.name || 'Player') + (friends.includes(u.uid) ? ' ⭐' : '')));
+                if (!u.online) r.appendChild(el('span', 'pm-pl-tag', tr('pm_offline', 'offline')));
+                const sent = window.inviteCooldowns && window.inviteCooldowns[u.uid] && now < window.inviteCooldowns[u.uid];
+                const b = btn(sent ? '✓ ' + tr('pm_invited', 'Invited') : tr('pm_invite', 'Invite'), 'pm-mini pm-inv', function () {
+                    if (typeof window.sendServerInvite === 'function') window.sendServerInvite(u.uid, String(u.name || 'Player'));
+                    b.textContent = '✓ ' + tr('pm_invited', 'Invited'); b.disabled = true;
+                });
+                if (sent) b.disabled = true;
+                r.appendChild(b); res.appendChild(r);
+            });
+        }
+        let t0 = 0;
+        inp.addEventListener('input', function () { clearTimeout(t0); t0 = setTimeout(function () { loadDir().then(paint); }, 150); });
+        paint(); loadDir().then(paint);
         return box;
     }
     function open() {
