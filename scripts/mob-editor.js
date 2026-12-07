@@ -335,7 +335,7 @@
   ['defaultDrops', 'baby'].forEach(function (k) { if (typeof raw[k] === 'boolean') d[k] = raw[k]; });
   if (VARIANTS.indexOf(raw.variant) >= 0) d.variant = raw.variant;
   d.tags = cleanTags(raw.tags);
-  if (base === 'spawnskin' && typeof raw.vill === 'string' && /^(nitwit|fisher|fletcher|farmer|cleric|librarian|smith)$/.test(raw.vill)) d.vill = raw.vill;   // 🧑‍🌾 (mod Villagers) el oficio
+  if (base === 'spawnskin' && typeof raw.vill === 'string' && /^(nitwit|fisher|fletcher|farmer|cleric|librarian|smith|baby)$/.test(raw.vill)) d.vill = raw.vill;   // 🧑‍🌾 (mod Villagers) el oficio
   if (raw.hand && typeof raw.hand.id === 'string' && raw.hand.id) d.hand = Object.assign(cleanItem(raw.hand), { drop: clampNum(raw.hand.drop, 0, 100, d.hand.drop) });
   if (Array.isArray(raw.armor)) {
    d.armor = d.armor.map(function (a, i) {
@@ -436,7 +436,10 @@
    else mob[f.key] = spec.extra[f.key];
   });
   // 🧑‍🌾 (mod Villagers) un aldeano con oficio desde el Mob Browser: sus tradeos se arman cuando empieza a jugar
-  if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') mob.mbweVillager = { p: String(rawSpec.vill), lv: 1, xp: 0, t: [], tr: 0, job: null };
+  if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') {
+    mob.mbweVillager = rawSpec.vill === 'baby' ? { p: 'none', lv: 1, xp: 0, t: [], tr: 0, job: null, bb: Date.now() + 20 * 60 * 1000 }   // 👶 (crece en 20 min)
+      : { p: String(rawSpec.vill), lv: 1, xp: 0, t: [], tr: 0, job: null };
+  }
   return mob;
  };
 
@@ -1927,7 +1930,8 @@
    if (dimension === 'Overworld' && typeof window.mbwVillagersOn === 'function' && window.mbwVillagersOn()) {
     const T = (k, d) => (typeof tr === 'function' ? tr(k, d) : d);
     [['', '75842', 'vill_villager', 'Villager'], ['nitwit', '68202', 'vill_nitwit', 'Nitwit'], ['fisher', '71366', 'vill_fisher', 'Fisherman'], ['fletcher', '71368', 'vill_fletcher', 'Fletcher'],
-     ['farmer', '75842', 'vill_farmer', 'Farmer'], ['cleric', '75842', 'vill_cleric', 'Cleric'], ['librarian', '75842', 'vill_librarian', 'Librarian'], ['smith', '75842', 'vill_smith', 'Blacksmith']].forEach(function (V) {
+     ['farmer', '73326', 'vill_farmer', 'Farmer'], ['cleric', '75842', 'vill_cleric', 'Cleric'], ['librarian', '72815', 'vill_librarian', 'Librarian'], ['smith', '71334', 'vill_smith', 'Blacksmith'],
+     ['baby', '62088', 'vill_baby', 'Baby Villager']].forEach(function (V) {
      const d = mk('div', 'mob-item selectable mob-villager');
      d.dataset.mob = 'spawnskin'; d.dataset.vill = V[0] || 'none';
      const nm = T(V[2], V[3]);

@@ -4773,10 +4773,14 @@
     //  • El aldeano sin trabajo (skin 75842) toma un bloque de trabajo libre que tenga cerca y cambia de profesión (y de skin).
     //  • Tradeos con TOPAZ (en vez de esmeraldas), 5 niveles; cada nivel desbloquea 2 tradeos. Se agotan y se reabastecen
     //    trabajando en su bloque (de día, cada ~6 minutos como mucho). Si algo se agota mucho, sube de precio.
-    //  • El tonto (68202) nunca trabaja. Con más camas que aldeanos cerca, de vez en cuando tienen un bebé.
+    //  • El tonto (68202) nunca trabaja.
+    //  • 💕 Bebés (como Minecraft): si les tiras comida (pan, zanahorias, papas...) la recogen y la guardan. Dos aldeanos
+    //    adultos juntos que tengan comida y una cama libre cerca (más camas que aldeanos) tienen un bebé (skin 62088), que
+    //    crece en 20 minutos. Después de tener uno esperan 5 minutos.
     //  • Los zombies los persiguen; si un zombie mata a uno puede volverlo aldeano zombie. Se cura con una poción arrojadiza de
     //    debilidad + una manzana dorada: el que lo curó tiene descuento para siempre con ese aldeano.
-    const VSKIN = { none: '75842', nitwit: '68202', fisher: '71366', fletcher: '71368' };
+    const VSKIN = { none: '75842', nitwit: '68202', fisher: '71366', fletcher: '71368', farmer: '73326', smith: '71334', librarian: '72815' };
+    const VSKIN_BABY = '62088';
     const VPROF = {
         fisher: { job: 'cauldron', name: ['vill_fisher', 'Fisherman'] },
         fletcher: { job: 'craft', name: ['vill_fletcher', 'Fletcher'] },
@@ -4803,7 +4807,7 @@
         smith: [['cl:15>topaz:1|16|2', 'topaz:3>IronAxe:1|12|1|.2', 'topaz:7>IronCap:1|12|1|.2', 'topaz:1>StonePickaxe:1|12|1|.2'], ['ii:4>topaz:1|12|10', 'topaz:4>IronShoes:1|12|5|.2', 'topaz:9>IronShirt:1|12|5|.2'],
             ['flint:24>topaz:1|12|20', 'dm:1>topaz:1|12|20', 'topaz:13>IronSword*:1|3|10|.2'], ['topaz:17>DiamondPickaxe*:1|3|15|.2', 'topaz:14>DiamondCap:1|3|15|.2'], ['topaz:13>DiamondSword*:1|3|30|.2', 'topaz:16>DiamondShirt*:1|3|30|.2']]
     };
-    const VRESTOCK_MS = 6 * 60 * 1000, VBABY_MS = 10 * 60 * 1000, VBREED_MS = 5 * 60 * 1000, VCURE_MS = 30 * 1000, VWEAK_MS = 90 * 1000;
+    const VRESTOCK_MS = 6 * 60 * 1000, VBABY_MS = 20 * 60 * 1000, VBREED_MS = 5 * 60 * 1000, VCURE_MS = 30 * 1000, VWEAK_MS = 90 * 1000;
     const villOn = () => modOn('villagers');
     const isVill = (m) => !!(m && m.type === 'spawnskin' && m.mbweVillager && typeof m.mbweVillager === 'object');
     const isZVill = (m) => !!(m && m.type === 'zombie' && m.mbweZV && typeof m.mbweZV === 'object');
@@ -4839,6 +4843,7 @@
     function vNew(p) { return { p: p || 'none', lv: 1, xp: 0, t: [], tr: 0, job: null }; }
     function vAdopt(m) {                                                // (una spawnskin con la skin de aldeano: se vuelve aldeano)
         let p = null; for (const k in VSKIN) if (String(m.skin) === VSKIN[k]) p = k;
+        if (String(m.skin) === VSKIN_BABY) { m.mbweVillager = Object.assign(vNew('none'), { bb: Date.now() + VBABY_MS }); m.aggro = 'passive'; return true; }   // 👶
         if (!p) return false;
         m.mbweVillager = vNew('none');
         if (p !== 'none') vSetProf(m, p, null);
@@ -4847,6 +4852,7 @@
     }
     function vName(m) {
         const V = m.mbweVillager || {};
+        if (V.bb > Date.now()) return tr('vill_baby', 'Baby Villager');
         if (V.p === 'nitwit') return tr('vill_nitwit', 'Nitwit');
         if (VPROF[V.p]) return tr(VPROF[V.p].name[0], VPROF[V.p].name[1]);
         return tr('vill_villager', 'Villager');
@@ -5087,7 +5093,9 @@
     function vClaimed() { const o = {}; for (const k in mbwom.mobs) { const m = mbwom.mobs[k]; if (isVill(m) && m.mbweVillager.job) o[m.mbweVillager.job.join(',')] = k; } return o; }
     function vThink(id, m) {
         const V = m.mbweVillager, now = Date.now(), bx = Math.floor(m.x), by = Math.floor(-m.y + .1);
-        if (V.bb && now >= V.bb) delete V.bb;
+        if (V.bb && now >= V.bb) { delete V.bb; if (String(m.skin) === VSKIN_BABY) { m.skin = vSkinOf(V.p); if (typeof worldDirty !== 'undefined') worldDirty = true; } }   // 👶 → ya creció
+        else if (V.bb > now && String(m.skin) !== VSKIN_BABY) m.skin = VSKIN_BABY;
+        vEat(id, m);
         // 🧰 su bloque de trabajo
         if (V.job) {
             const t = fg(V.job[0], V.job[1]);
@@ -5132,24 +5140,49 @@
         const tp = isPl(z.target) ? plPos(z.target) : null;
         if (z.target == null || (tp && Math.pow(tp.x - z.x, 2) + Math.pow(tp.y - z.y, 2) * 4 > bd2 + 9)) { z.target = best; z.focus = best; }
     }
-    // 💕 bebés: con más camas que aldeanos cerca, de vez en cuando
+    // 🍞 comida: el aldeano recoge la comida que le tiren cerca (hasta 30 puntos; el pan = 5). Para tener un bebé gastan 5 cada uno.
+    const VFOOD_MAX = 30, VFEED = 5, VNOFOOD = { rf: 1, se: 1, puff: 1, ppotato: 1, pfish: 1 };
+    function vFoodPts(id) {
+        if (VNOFOOD[id]) return 0;
+        const b = D.blocks[id]; const h = b && b.food && Number(b.food.hunger);
+        return h > 0 ? Math.max(1, Math.round(h / 50)) : 0;
+    }
+    function vEat(id, m) {
+        const V = m.mbweVillager; if (V.bb > Date.now() || (V.food | 0) >= VFOOD_MAX || !S.drops.length) return;
+        for (let j = S.drops.length - 1; j >= 0; j--) {
+            const d = S.drops[j]; if (!d || (d.age | 0) < FPS) continue;
+            if (Math.abs(d.x - m.x) > 1.3 || Math.abs(d.y - (m.y - .9)) > 1.6) continue;
+            const pts = vFoodPts(d.id); if (!pts) continue;
+            const take = Math.max(1, Math.min(d.n | 0, Math.ceil((VFOOD_MAX - (V.food | 0)) / pts)));
+            V.food = Math.min(VFOOD_MAX, (V.food | 0) + take * pts);
+            d.n = (d.n | 0) - take;
+            if (d.n <= 0) S.drops.splice(j, 1);
+            if (S.mp && d.nid) mpSend({ tipo: 'juego_tomado', nid: d.nid, n: Math.max(0, d.n) });
+            sndAt('pop', m.x, m.y); hearts(m, 2);
+            if (typeof worldDirty !== 'undefined') worldDirty = true;
+            return;
+        }
+    }
+    // 💕 bebés: dos aldeanos adultos juntos, con comida, y una cama libre cerca (más camas que aldeanos)
     function vBreedTick() {
-        if (S.tick % (FPS * 20) !== 7) return;
+        if (S.tick % (FPS * 2) !== 7) return;
         const now = Date.now(), L = [];
         for (const k in mbwom.mobs) { const m = mbwom.mobs[k]; if (isVill(m) && !(m.dead > 0)) L.push([k, m]); }
         if (L.length < 2 || L.length >= 60) return;
+        const ready = (V) => !(V.bb > now) && !((V.bt || 0) > now) && (V.food | 0) >= VFEED;
         for (let i = 0; i < L.length; i++) {
-            const A = L[i][1], VA = A.mbweVillager; if (VA.bb > now || (VA.bt || 0) > now) continue;
-            const B = L.filter(function (q, j) { const V = q[1].mbweVillager; return j !== i && !(V.bb > now) && !((V.bt || 0) > now) && Math.abs(q[1].x - A.x) < 4 && Math.abs(q[1].y - A.y) < 2; })[0];
+            const A = L[i][1], VA = A.mbweVillager; if (!ready(VA)) continue;
+            const B = L.filter(function (q, j) { return j !== i && ready(q[1].mbweVillager) && Math.abs(q[1].x - A.x) < 4 && Math.abs(q[1].y - A.y) < 2; })[0];
             if (!B) continue;
             const bx = Math.floor(A.x), by = Math.floor(-A.y + .1);
             let beds = 0; for (let y = by - 6; y <= by + 6; y++) for (let x = bx - 16; x <= bx + 16; x++) if (fg(x, y) === 'bed1') beds++;
             const pop = L.filter(function (q) { return Math.abs(q[1].x - A.x) <= 16 && Math.abs(q[1].y - A.y) <= 6; }).length;
-            if (beds <= pop) continue;
-            VA.bt = B[1].mbweVillager.bt = now + VBREED_MS;
-            if (Math.random() > .3) continue;
-            const kid = spawnMob('spawnskin', (A.x + B[1].x) / 2, A.y, { skin: VSKIN.none, aggro: 'passive', mbweVillager: Object.assign(vNew('none'), { bb: now + VBABY_MS }) });
-            hearts(A, 5); hearts(B[1], 5);
+            if (beds <= pop) continue;                                    // (no hay cama libre para el bebé)
+            const VB = B[1].mbweVillager;
+            VA.food -= VFEED; VB.food -= VFEED;
+            VA.bt = VB.bt = now + VBREED_MS;
+            const kid = spawnMob('spawnskin', (A.x + B[1].x) / 2, A.y, { skin: VSKIN_BABY, aggro: 'passive', parents: [L[i][0], B[0]], mbweVillager: Object.assign(vNew('none'), { bb: now + VBABY_MS }) });
+            hearts(A, 6); hearts(B[1], 6);
             if (kid && typeof worldDirty !== 'undefined') worldDirty = true;
             return;
         }
@@ -5226,7 +5259,7 @@
         if (!m) return null;
         const on = (function () { try { return !!modTable().villagers; } catch (e) { return false; } })();
         if (isVill(m) && on) return vName(m).toUpperCase();
-        if (on && m.type === 'spawnskin' && !m.mbweVillager) { for (const k in VSKIN) if (String(m.skin) === VSKIN[k]) return (k === 'nitwit' ? tr('vill_nitwit', 'Nitwit') : VPROF[k] ? tr(VPROF[k].name[0], VPROF[k].name[1]) : tr('vill_villager', 'Villager')).toUpperCase(); }
+        if (on && m.type === 'spawnskin' && !m.mbweVillager) { if (String(m.skin) === VSKIN_BABY) return tr('vill_baby', 'Baby Villager').toUpperCase(); for (const k in VSKIN) if (String(m.skin) === VSKIN[k]) return (k === 'nitwit' ? tr('vill_nitwit', 'Nitwit') : VPROF[k] ? tr(VPROF[k].name[0], VPROF[k].name[1]) : tr('vill_villager', 'Villager')).toUpperCase(); }
         if (isZVill(m)) return tr('vill_zombie', 'Zombie Villager').toUpperCase();
         return null;
     };
