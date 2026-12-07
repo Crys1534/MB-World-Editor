@@ -34,7 +34,10 @@
         try { if (typeof window.playerInvRefresh === 'function') window.playerInvRefresh(); } catch (e) { /* nada */ }
     }
     function peerOf(uid) { const m = M(); if (!m || !m.remotes) return null; return Object.keys(m.remotes).find(function (k) { return m.remotes[k] && m.remotes[k].uid === uid; }) || null; }
-    function rec(uid) { const P = (typeof mbwom !== 'undefined' && mbwom.world && mbwom.world.mbwePlayers) || {}; return P[uid] || null; }
+    // 🤖 (mod NPCs) "npc:<id>": su inventario está en mundo.mbweNPCs (lo ve y lo cambia el anfitrión, como el de un jugador)
+    const NPC = () => (window.mbwPlay && window.mbwPlay.npc) || null;
+    const isNpcUid = (uid) => typeof uid === 'string' && uid.indexOf('npc:') === 0;
+    function rec(uid) { if (isNpcUid(uid)) { const N = NPC(); return N ? N.rec(uid.slice(4)) : null; } const P = (typeof mbwom !== 'undefined' && mbwom.world && mbwom.world.mbwePlayers) || {}; return P[uid] || null; }
 
     // ------------------------------------------------------------------ la ventana
     function build() {
@@ -140,7 +143,7 @@
         if (k === 'a') { V.armors = V.armors || []; V.armors[i] = isEmpty(it) ? ['air', 0, {}] : [it[0], it[2] || 0, it[3] || {}]; }
         else { V.inv[i] = isEmpty(it) ? empty() : JSON.parse(JSON.stringify(it)); }
         if (V.peer) send({ tipo: 'juego_inv_poner', a: V.peer, peerId: me(), uid: myUid(), k: k, i: i, it: isEmpty(it) ? null : it });
-        else { const r = rec(V.uid); if (r) { r.inv = V.inv; r.armors = V.armors; if (typeof worldDirty !== 'undefined') { try { worldDirty = true; } catch (e) { /* nada */ } } } }
+        else { const r = rec(V.uid); if (r) { r.inv = V.inv; r.armors = V.armors; if (isNpcUid(V.uid) && NPC()) NPC().changed(V.uid.slice(4)); if (typeof worldDirty !== 'undefined') { try { worldDirty = true; } catch (e) { /* nada */ } } } }
     }
     function act(what) {
         if (!V.sel || !V.inv) return;
@@ -168,9 +171,9 @@
 
     // ------------------------------------------------------------------ abrir (desde el menú de pausa)
     function openFor(uid, name) {
-        if (!canUse()) return false;
-        const peer = peerOf(uid);
-        if (!isLeader() && !peer) { flash(tr('miv_need_online', 'That player is not connected right now.')); return false; }
+        if (isNpcUid(uid) ? !(NPC() && NPC().canEdit()) : !canUse()) return false;
+        const peer = isNpcUid(uid) ? null : peerOf(uid);
+        if (!isNpcUid(uid) && !isLeader() && !peer) { flash(tr('miv_need_online', 'That player is not connected right now.')); return false; }
         V.open = true; V.uid = uid; V.name = String(name || 'Player'); V.sel = null;
         V.peer = peer;
         const r = rec(uid);

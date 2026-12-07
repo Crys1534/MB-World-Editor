@@ -260,6 +260,7 @@
                 mapThumb: (thumb.length < 90000 && /^(assets\/|data:image\/(png|jpeg|webp);base64,)/.test(thumb)) ? thumb : (old.mapThumb || null),
                 bans: bans, rev: rev, chunks: n, bytes: data.length, rawBytes: json.length,
                 roster: Object.assign({}, old.roster || {}, rosterLocal),          // 👥 todos los que alguna vez entraron
+                npcs: (function () { try { const w = mbwom.world, on = w && w.mbweMods && w.mbweMods.npcs, c = (w && w.mbweNpcCfg) || {}; return on ? Math.max(0, Math.min(10, c.n == null ? 3 : Number(c.n) | 0)) : 0; } catch (e) { return 0; } })(),   // 🤖 (en la lista se suman)
                 savedAt: firebase.database.ServerValue.TIMESTAMP, v: 3
             });
             await mref.set(meta);
@@ -346,7 +347,7 @@
             out += `
                 <div class="srv-card srv-perm ss-row">
                     <div class="srv-thumb" style="background-image: url(&quot;${esc(thumb)}&quot;);">
-                        <span class="srv-count">👥 0/${Number(s.max) | 0}</span>
+                        <span class="srv-count">👥 ${Math.min(Number(s.max) | 0, Number(s.npcs) | 0)}/${Number(s.max) | 0}</span>
                         <span class="srv-badge srv-badge-perm">💾 ${esc(tr('ss_badge', 'PERMANENT'))}</span>
                         ${tools ? `<div class="srv-tools">${tools}</div>` : ''}
                     </div>

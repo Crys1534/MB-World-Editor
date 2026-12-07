@@ -127,7 +127,7 @@
         return best;
     }
     // golpe a otro jugador (lo manda el anfitrión; el otro se lo quita de su vida)
-    function hitRemote(id, amount, cause) { if (!isRemoteId(id)) return; mpSend({ tipo: 'juego_golpe', a: id.slice(RP.length), dmg: amount, causa: cause }); }
+    function hitRemote(id, amount, cause, nm) { if (!isRemoteId(id)) return; mpSend({ tipo: 'juego_golpe', a: id.slice(RP.length), dmg: amount, causa: cause, nm: nm || undefined }); }
     function setBlock(x, y, type, st1) {
         if (x < 0 || y < 0) return;
         const s = { type: (type && type !== 'air') ? type : null };
@@ -619,7 +619,8 @@
     function ouch(b, a, c) {
         const w = W();
         if (w.dead > 0 || w.gamemode == 1 || w.gamemode == 3) return;
-        S.lastHurt = { c: c, mob: S.hitBy && Date.now() - S.hitBy.t < 300 ? S.hitBy.m : (c === 'attack' || c === 'arrow' ? (S.lastHurt && S.lastHurt.mob) : null) }; S.hitBy = null;
+        const hbOk = S.hitBy && Date.now() - S.hitBy.t < 300, keep = c === 'attack' || c === 'arrow';
+        S.lastHurt = { c: c, mob: hbOk ? S.hitBy.m : (keep ? (S.lastHurt && S.lastHurt.mob) : null), nm: hbOk ? S.hitBy.nm || null : (keep ? (S.lastHurt && S.lastHurt.nm) : null) }; S.hitBy = null;
         if (effLv('fireresistance') && (c === 'fire' || c === 'lava' || c === 'burning')) return;   // (poción de resistencia al fuego)
         if (['anvil', 'fall', 'lava', 'acid', 'explosion', 'fire', 'lightning', 'attack', 'arrow', 'cactus'].indexOf(c) >= 0) {
             let d = 1;
@@ -1097,7 +1098,7 @@
     }
     // ☠ por qué morí (lo último que me dolió)
     function deathText() {
-        const h = S.lastHurt || {}, c = h.c || '', mob = h.mob ? (D.mobs[h.mob] && D.mobs[h.mob].name) || h.mob : '';
+        const h = S.lastHurt || {}, c = h.c || '', mob = h.nm ? String(h.nm) : h.mob ? (D.mobs[h.mob] && D.mobs[h.mob].name) || h.mob : '';   // (🤖 un NPC: su nombre)
         const T = {
             attack: mob ? tr('death_slain_by', 'You were slain by {mob}') : tr('death_slain', 'You were slain'),
             arrow: mob ? tr('death_shot_by', 'You were shot by {mob}') : tr('death_shot', 'You were shot'),
@@ -1284,6 +1285,7 @@
     }
     function hurtMob(id, amount, cause, by) {
         const m = mbwom.mobs[id]; if (!m || m.dead > 0) return;
+        if (isNpc(m) && isPl(by)) tmpOf(id).npcHitBy = { who: by, at: Date.now() };   // 🤖 le pegó un jugador: se defiende
         if (by === PLAYER_ID && cause === 'attack') amount = Math.max(.5, amount + 3 * effLv('strength') - 4 * effLv('weakness'));   // (pociones de fuerza / debilidad)
         const a = D.mobs[m.type] || {};
         if (!isFinite(Number(m.health))) m.health = maxHealth(m);
@@ -1309,6 +1311,7 @@
     const KILL_ACH = { pig: 12, cow: 13, sheep: 14, zombie: 15, skeleton: 16, spider: 17, nethereye: 18, blaze: 19, enderman: 20, creeper: 21, enderdragon: 36, slime: 37, magmacube: 38, zombiepigman: 41 };
     function killMob(id, m) {
         const a = D.mobs[m.type] || {};
+        if (isNpc(m)) npcDied(id, m);                                   // 🤖 suelta todo y vuelve después
         if (isVill(m) && villOn() && m.lastDamageID && mbwom.mobs[m.lastDamageID] && mbwom.mobs[m.lastDamageID].type === 'zombie') zvMake(m);   // 🧟‍♂️ (mod Villagers)
         const d = tmpOf(id);
         m.dead = 1;
@@ -1807,7 +1810,8 @@
             else if (!(c.type === 'wolf' && c.tamed) && !(c.type === 'cow' && c.variant === 'cowctus') && a.cactusDamage !== false && a.cactusDamage !== 0 && (fg(f, g) === 'ct' || fg(f, g + 1) === 'ct')) hurtMob(id, 1, 'cactus');
         } else c.hitCooldown--;
         if (!d.far || (S.tick + (d.salt || (d.salt = 1 + (Math.random() * 3 | 0)))) % 4 === 0) calcTarget(id, c, a, d);   // ⚡ lejos (más de 24 bloques): piensa 1 de cada 4 pasos
-        if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
+        if (isNpc(c)) { if (npcOn()) npcMobHook(id, c, d); }               // 🤖 (mod NPCs) a dónde va
+        else if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
         if (a.teleports && Math.random() < (a.teleportRandomChance || 0)) teleportMob(c);
         const K = d.keys, fr = d.isFrightened, hops = a.hops == 1;
         const flying = a.special && a.special.indexOf('specialGravityFunction') >= 0;
@@ -1919,7 +1923,7 @@
             else c.speedX *= migDamp(.7);
             if (bd(fg(f, g + 1), 'climbable') == 1) c.speedY *= migDamp(.6);
             if (a.float == 1) { const mx = migSpeed(a.floatMaxSpeed != null ? a.floatMaxSpeed : 3); c.speedY = Math.max(-mx, Math.min(mx, c.speedY)); }
-            let ws = a.walkSpeed || 1;
+            let ws = (isNpc(c) ? 2.1 : a.walkSpeed) || 1;                // (🤖 los NPCs caminan como un jugador)
             if (c.type === 'slime' || c.type === 'magmacube') ws = .6 * (c.size || 1) + .3;
             let mv = ws;
             if (fr) mv += ws * ((a.sprintMultiplier || 1) - 1);
@@ -1978,14 +1982,16 @@
             if (rb) {
                 if (a.attackContact == 1 && intersects(mobBounds(id), rb) && (c.type !== 'slime' || (c.size || 1) > 1)) {
                     c.attackCooldown = a.attackFrequency || 26;
-                    hitRemote(c.target, Math.max(1, c.attackDamage != null ? c.attackDamage : a.attackDamage != null ? a.attackDamage : 2), 'attack');
+                    hitRemote(c.target, Math.max(1, c.attackDamage != null ? c.attackDamage : a.attackDamage != null ? a.attackDamage : 2), 'attack', isNpc(c) ? (c.mbweNPC.n || 'Player') : null);
+                    if (isNpc(c)) { tmpOf(id).swing = 10; c.attackCooldown = Math.round(FPS * npcDiff().cd); }
                 }
                 const rp = plPos(c.target); did = true; tx = rp.x; ty = rp.y;
             }
         } else if (toPlayer) {
             if (a.attackContact == 1 && intersects(mobBounds(id), mobBounds(PLAYER_ID)) && (c.type !== 'slime' || (c.size || 1) > 1)) {
                 c.attackCooldown = a.attackFrequency || 26;
-                S.hitBy = { m: c.type, t: Date.now() };
+                S.hitBy = { m: c.type, t: Date.now(), nm: isNpc(c) ? (c.mbweNPC.n || 'Player') : null };
+                if (isNpc(c)) { tmpOf(id).swing = 10; c.attackCooldown = Math.round(FPS * npcDiff().cd); }
                 ouch(1, Math.max(1, c.attackDamage != null ? c.attackDamage : a.attackDamage != null ? a.attackDamage : 2), 'attack');
             }
             did = true; tx = w.worldX; ty = w.worldY;
@@ -4238,6 +4244,7 @@
         { id: 'orescan', icon: ['compass'], name: ['mod_orescan', 'Ore Scanner'], desc: ['mod_orescan_d', 'Choose the ore you are looking for and the ones near you glow, even through walls and in the dark.'] },
         { id: 'buildthis', icon: ['craft'], name: ['mod_buildthis', 'Build This'], desc: ['mod_buildthis_d', 'Choose a structure in the Structures Browser and place it as a gray ghost blueprint. Stand inside it and right-click with the materials to build it block by block.'] },
         { id: 'healthbars', icon: ['potion', { type: 'healing' }], name: ['mod_healthbars', 'Health Bars'], desc: ['mod_healthbars_d', 'Point at a mob or a player to see their health (and a player\'s hunger). The ones you hit show it for 3 seconds. Without this mod, no bars are shown.'] },
+        { id: 'npcs', icon: ['DiamondSword'], name: ['mod_npcs', 'NPCs'], desc: ['mod_npcs_d', 'Fake players that make the server feel alive: random names, skins, armor and items. They show up near online players, walk around, pick up items, eat and come back after dying. Only the host sees 🤖 next to their names.'] },
         { id: 'doublejump', icon: ['feather'], name: ['mod_doublejump', 'Double Jump'], desc: ['mod_doublejump_d', 'Jump again in the air: press jump a second time while you are jumping or falling. One extra jump each time before you land.'] },
         { id: 'shop', icon: ['gi'], name: ['mod_shop', 'Shop'], desc: ['mod_shop_d', 'Players put items from their inventory on sale and the price is another item: a trade! What buyers pay waits for the seller to collect it.'] },
         { id: 'villagers', icon: ['topaz'], name: ['mod_villagers', 'Villagers'], desc: ['mod_villagers_d', 'Villagers that get a job from a nearby job block and trade with you for topaz. They level up, have babies if there are beds, and zombies can infect them.'] }
@@ -5252,6 +5259,543 @@
             vSteer(id, c, d);
         } else if (c.type === 'zombie') zSteer(id, c);
     }
+    // ------------------------------------------------------------------ 🤖 NPCs (mod)
+    //  "Jugadores" de mentira para que el servidor se vea vivo. Por dentro son spawnskins (un mob) con sus datos en mbweNPC,
+    //  pero jugando se dibujan como jugadores (su skin con animación, armadura, lo que traen en la mano y su nombre).
+    //  · Nombre y skin al azar, únicos. Aparecen con armadura e items al azar (cosas que se consiguen jugando).
+    //  · Solo aparecen cerca de jugadores conectados; si se quedan lejos de todos un rato, se van ("left the game").
+    //  · Caminan, a veces se acercan a los jugadores, recogen lo que hay en el suelo, se ponen lo mejor que tienen y comen.
+    //  · Al morir sueltan todo lo que traen y después de un rato vuelven (con otras cosas al azar).
+    //  · Salen en la lista de jugadores como uno más; solo el anfitrión ve 🤖 junto a su nombre y puede abrir su inventario.
+    //  · No cuentan para el límite de jugadores; en la lista de servidores sí se suman a los que hay.
+    //  Datos: mundo.mbweNpcCfg { n: cuántos, diff } · mundo.mbweNPCs { id: { n, sk, inv, armors, sel, fd, on, s, back, kills, deaths } }
+    //         el mob: { type: 'spawnskin', skin, mbweNPC: { id } }
+    const npcOn = () => modOn('npcs');
+    const isNpc = (m) => !!(m && m.type === 'spawnskin' && m.mbweNPC && typeof m.mbweNPC === 'object' && m.mbweNPC.id);
+    function npcCfg() {
+        const c = (W() && W().mbweNpcCfg) || {}, n = c.n == null ? 3 : Number(c.n);
+        return { n: Math.max(0, Math.min(10, isFinite(n) ? n | 0 : 3)), diff: /^(easy|normal|hard)$/.test(c.diff) ? c.diff : 'normal' };
+    }
+    function npcSetCfg(c) {
+        if (!modBoss() || !c) return false;
+        const cur = npcCfg();
+        const nc = { n: c.n != null && isFinite(Number(c.n)) ? Math.max(0, Math.min(10, Number(c.n) | 0)) : cur.n, diff: /^(easy|normal|hard)$/.test(c.diff) ? c.diff : cur.diff };
+        W().mbweNpcCfg = nc;
+        if (S.mp) mpSend({ tipo: 'juego_mods', m: cleanMods(modTable()), npc: nc });
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        npcRoomCount();
+        return true;
+    }
+    function npcRoster() { const w = W(); if (!w.mbweNPCs || typeof w.mbweNPCs !== 'object') w.mbweNPCs = {}; return w.mbweNPCs; }
+    const npcRand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const npcPick = (L) => L[Math.floor(Math.random() * L.length)];
+    // 🏷 nombres al azar (como los de la gente de verdad), sin repetir con otros NPCs ni con jugadores
+    const NPC_A = ['Shadow', 'Pixel', 'Dark', 'Epic', 'Blaze', 'Frost', 'Ender', 'Turbo', 'Lucky', 'Cyber', 'Crafty', 'Ninja', 'Storm', 'Toxic', 'Rocky', 'Lava', 'Iron', 'Night', 'Super', 'Mega', 'Silent', 'Golden', 'Crazy', 'Wild', 'Tiny', 'Sky', 'Red', 'Blue', 'Green', 'Diamond', 'Block', 'Cookie', 'Ghost', 'Rapid', 'Hyper', 'Cool', 'Happy', 'Angry', 'Sneaky', 'Fire'];
+    const NPC_B = ['Wolf', 'Gamer', 'Miner', 'Slayer', 'Builder', 'Hunter', 'King', 'Craft', 'Fox', 'Dragon', 'Pro', 'Panda', 'Knight', 'Rider', 'Cat', 'Boss', 'Blade', 'Bear', 'Hawk', 'Shark', 'Tiger', 'Wizard', 'Player', 'Pickaxe', 'Sword', 'Bunny', 'Owl', 'Lion', 'Llama', 'Taco', 'Potato', 'Noodle', 'Penguin', 'Frog', 'Duck', 'Viking'];
+    function npcTaken() {
+        const t = {}, add = (n) => { if (n) t[String(n).toLowerCase()] = 1; };
+        add(myNameNet());
+        const R = npcRoster(); Object.keys(R).forEach(function (k) { add(R[k] && R[k].n); });
+        const P = W().mbwePlayers || {}; Object.keys(P).forEach(function (k) { add(P[k] && P[k].name); });
+        const N = window.mbwMpPlay; if (N && N.remotes) Object.keys(N.remotes).forEach(function (k) { add(N.remotes[k].name); });
+        (window.roomPlayers || []).forEach(function (p) { add(p && (p.name || p.username)); });
+        return t;
+    }
+    function npcName() {
+        const taken = npcTaken();
+        for (let i = 0; i < 60; i++) {
+            const a = npcPick(NPC_A), b = npcPick(NPC_B), d = npcRand(1, 999), f = Math.random();
+            let n = f < .28 ? a + b : f < .5 ? a + '_' + b + (d % 100) : f < .7 ? (a + b).toLowerCase() + d : f < .82 ? 'xX' + a + b + 'Xx' : f < .92 ? b + a + (d % 10) : a.toLowerCase() + '_' + b.toLowerCase();
+            n = n.slice(0, 16);
+            if (!taken[n.toLowerCase()]) return n;
+        }
+        return 'Player' + npcRand(1000, 99999);
+    }
+    // 🧑 skin al azar de Mine Blocks (si una no existe, se cambia por otra; nunca una de aldeano)
+    function npcSkin() {
+        const used = {}; const R = npcRoster(); Object.keys(R).forEach(function (k) { if (R[k] && R[k].sk) used[R[k].sk] = 1; });
+        const vs = {}; Object.keys(VSKIN).forEach(function (k) { vs[VSKIN[k]] = 1; }); vs[VSKIN_BABY] = 1;
+        for (let i = 0; i < 30; i++) { const s = String(npcRand(1000, 76000)); if (!used[s] && !vs[s]) return s; }
+        return String(npcRand(1000, 76000));
+    }
+    // 🎒 lo que traen: armadura e items al azar (todo se puede conseguir jugando: nada de bloques especiales)
+    const NPC_TIER = [['Leather', 30], ['Gold', 15], ['Iron', 30], ['Diamond', 14]];
+    const NPC_ARMP = ['Cap', 'Shirt', 'Pants', 'Shoes'];
+    const NPC_WEAP = ['WoodenSword', 'StoneSword', 'StoneSword', 'IronSword', 'IronSword', 'GoldSword', 'DiamondSword', 'StoneAxe', 'IronAxe'];
+    const NPC_TOOL = ['WoodenPickaxe', 'StonePickaxe', 'StonePickaxe', 'IronPickaxe', 'DiamondPickaxe', 'WoodenAxe', 'StoneAxe', 'IronAxe'];
+    const NPC_FOOD = [['bread', 2, 10], ['cbeef', 2, 8], ['cpork', 2, 8], ['cchicken', 2, 8], ['ap', 1, 6], ['cookie', 4, 16], ['carrot', 3, 12]];
+    const NPC_BLK = [['dt', 16, 64], ['cs', 16, 64], ['wp', 8, 48], ['wd', 4, 24], ['sd', 8, 32], ['r', 8, 32]];
+    const NPC_MISC = [['th', 4, 24], ['cl', 2, 16], ['ii', 1, 8], ['gi', 1, 6], ['dm', 1, 3], ['arrow', 4, 24], ['bow', 1, 1], ['st', 4, 16], ['ladder', 2, 12], ['topaz', 1, 5], ['fiber', 2, 12], ['feather', 1, 8], ['bone', 1, 6], ['gs', 4, 16]];
+    const npcIt = (id, n) => [id, Math.max(1, Math.min(maxStack(id), n | 0)), 0, {}];
+    function npcKit() {
+        const inv = []; for (let i = 0; i < 45; i++) inv.push(empty());
+        const tier = () => { let r = Math.random() * 89; for (const t of NPC_TIER) { r -= t[1]; if (r <= 0) return t[0]; } return 'Iron'; };
+        const armors = NPC_ARMP.map(function (p) { return Math.random() < .68 ? [tier() + p, 0, {}] : ['air', 0, {}]; });
+        if (Math.random() < .9) inv[0] = npcIt(npcPick(NPC_WEAP), 1);
+        if (Math.random() < .75) inv[1] = npcIt(npcPick(NPC_TOOL), 1);
+        const fd = npcPick(NPC_FOOD); inv[2] = npcIt(fd[0], npcRand(fd[1], fd[2]));
+        const bl = npcPick(NPC_BLK); inv[3] = npcIt(bl[0], npcRand(bl[1], bl[2]));
+        if (Math.random() < .5) { const f2 = npcPick(NPC_FOOD); inv[4] = npcIt(f2[0], npcRand(f2[1], f2[2])); }
+        const n = npcRand(2, 7);
+        for (let i = 0; i < n; i++) { const q = npcPick(NPC_MISC); const slot = npcRand(9, 44); if (isEmpty(inv[slot])) inv[slot] = npcIt(q[0], npcRand(q[1], q[2])); }
+        return { inv: inv, armors: armors };
+    }
+    function npcNew() {
+        const k = npcKit();
+        return { n: npcName(), sk: npcSkin(), inv: k.inv, armors: k.armors, sel: 0, fd: 20, on: 0, s: 1, back: 0, kills: 0, deaths: 0, born: Date.now() };
+    }
+    // ⚔ lo mejor que traen: el arma que más pega en la mano, la mejor armadura puesta
+    const NPC_ARM_RANK = { Leather: 1, Gold: 2, Iron: 3, Diamond: 4, Dragon: 5 };
+    const armRank = (id) => { const m = /^(Leather|Gold|Iron|Diamond|Dragon)(Cap|Shirt|Pants|Shoes)$/.exec(String(id || '')); return m ? NPC_ARM_RANK[m[1]] : 0; };
+    const armPart = (id) => { const m = /(Cap|Shirt|Pants|Shoes)$/.exec(String(id || '')); return m ? NPC_ARMP.indexOf(m[1]) : -1; };
+    const hitOf = (id) => { const h = bd(id, 'hitStrength'); return h == null ? 0 : Number(h) || 0; };
+    function npcFood(id) { const fd = bd(id, 'food'); return fd && !VNOFOOD[id] ? { f: (Number(fd.hunger) || 0) / 50, h: Number(fd.health) || 0 } : null; }
+    function npcEquip(R) {
+        const inv = R.inv; let best = -1, bh = 0;
+        for (let i = 0; i < 45; i++) { const it = inv[i]; if (isEmpty(it)) continue; const h = hitOf(it[0]); if (h > bh) { bh = h; best = i; } }
+        if (best >= 9) { const sw = inv[0]; inv[0] = inv[best]; inv[best] = sw; best = 0; }   // (a la hotbar)
+        R.sel = best >= 0 ? best : (R.sel | 0);
+        for (let i = 0; i < 45; i++) {                                    // (armadura mejor que la puesta: se la pone)
+            const it = inv[i]; if (isEmpty(it)) continue;
+            const p = armPart(it[0]); if (p < 0) continue;
+            const cur = R.armors[p]; const cr = cur && cur[0] !== 'air' ? armRank(cur[0]) : 0;
+            if (armRank(it[0]) > cr) { inv[i] = cr ? [cur[0], 1, cur[1] || 0, cur[2] || {}] : empty(); R.armors[p] = [it[0], it[2] || 0, it[3] || {}]; }
+        }
+    }
+    // (del registro al mob: armadura, lo de la mano, cuánto pega)
+    function npcSync(m) {
+        const R = npcRoster()[m.mbweNPC.id]; if (!R) return;
+        m.skin = R.sk;
+        m.armor = R.armors.map(function (a) { return a && a[0] && a[0] !== 'air' ? [a[0], 1, a[1] || 0, a[2] || {}] : null; });
+        const h = R.inv[R.sel | 0];
+        m.handItems = [isEmpty(h) ? null : [h[0], 1, h[2] || 0, h[3] || {}], null];
+        m.handDropChances = [0, 0]; m.armorDropChances = [0, 0, 0, 0]; m.defaultDrops = false; m.drops = [];
+        m.attackDamage = Math.max(1, Math.round((hitOf(h && h[0]) || 1) * npcDiff().dmg));   // (⚔ con la dificultad de los NPCs)
+        m.name = undefined;
+        m.mbweNPC.n = R.n; m.mbweNPC.fd = R.fd;                           // (los demás jugadores no tienen la lista: su nombre va en el mob)
+    }
+    function npcGive(R, id, n, dmg, ex) {                                // (como addToInventory, pero en el suyo)
+        const L = R.inv, max = maxStack(id); let left = n | 0;
+        for (let i = 0; i < 45 && left > 0; i++) { const it = L[i]; if (!isEmpty(it) && it[0] === id && (Number(it[2]) || 0) === (Number(dmg) || 0) && sameExtras(it[3], ex) && it[1] < max) { const q = Math.min(left, max - it[1]); it[1] += q; left -= q; } }
+        for (let i = 0; i < 45 && left > 0; i++) if (isEmpty(L[i])) { const q = Math.min(left, max); L[i] = [id, q, dmg || 0, JSON.parse(JSON.stringify(ex || {}))]; left -= q; }
+        return left;
+    }
+    // 👥 jugadores de verdad (yo y los demás) en esta dimensión
+    function npcReal() {
+        const w = W(), out = [];
+        if (S.playing && !(w.dead > 0) && w.gamemode != 3) out.push({ id: PLAYER_ID, x: Number(w.worldX), y: Number(w.worldY) });
+        const N = window.mbwMpPlay;
+        if (S.mp && N && N.remotes) Object.keys(N.remotes).forEach(function (k) { const r = remoteOf(RP + k); if (r) out.push({ id: RP + k, x: Number(r.tx), y: Number(r.ty), name: r.name }); });
+        return out;
+    }
+    function npcMobOf(key) { for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (isNpc(m) && m.mbweNPC.id === key) return id; } return null; }
+    function npcAnnounce(name, joined) {
+        const t = joined ? '→ ' + tr('mpplay_joined', '{name} joined the game').replace('{name}', name) : '← ' + tr('mpplay_left', '{name} left the game').replace('{name}', name);
+        say(t);
+        if (S.mp) mpSend({ tipo: 'juego_sys', autor: name, k: 'npc', t: t });
+    }
+    // 📍 dónde aparece: entre 16 y 30 bloques de un jugador de verdad, en el suelo (nada de agua ni lava)
+    function npcSpawnSpot(p) {
+        for (let i = 0; i < 14; i++) {
+            const x = Math.floor(p.x + (Math.random() < .5 ? -1 : 1) * npcRand(16, 30));
+            if (x < 2 || !mbwom.scene[x]) continue;
+            const top = colTop(x); if (top < 2) continue;
+            const below = fg(x, top - 1);
+            if (!below || below === 'air' || bd(below, 'liquidCollision') == 1 || below === 'la' || below === 'fire' || below === 'ct') continue;
+            if (Math.abs(top - (-p.y)) > 25) continue;                     // (no en lo alto de una montaña lejos ni en un hoyo)
+            return { x: x + .5, y: -top };
+        }
+        return null;
+    }
+    function npcSpawn(key, R, p) {
+        const sp = npcSpawnSpot(p); if (!sp) return null;
+        npcEquip(R);
+        const id = spawnMob('spawnskin', sp.x, sp.y, { skin: R.sk, aggro: 'passive', mbweNPC: { id: key } });
+        const m = mbwom.mobs[id]; if (!m) return null;
+        m.health = isFinite(Number(R.hp)) && R.hp > 0 ? Math.min(20, Number(R.hp)) : 20;
+        npcSync(m);
+        R.on = 1; R.s = mbwom.currentScene || 1; R.far = 0;
+        npcAnnounce(R.n, true);
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return id;
+    }
+    function npcDespawn(id, m, R) {
+        R.hp = Number(m.health) || 20; R.on = 0;
+        delete mbwom.mobs[id]; S.tmp.delete(id);
+        if (S.mp && window.mbwMpPlay && window.mbwMpPlay.mobGone) window.mbwMpPlay.mobGone(id);
+        npcAnnounce(R.n, false);
+    }
+    // ⏱ cada 2 s (el que lleva la partida): que estén los que tienen que estar, cerca de los jugadores
+    function tickNpcs() {
+        if (S.tick % (FPS * 5) === 13) npcRoomCount();                 // (la lista de servidores: si cambió)
+        if (!npcOn() || mpFollow() || S.tick % (FPS * 2) !== 11) return;
+        const cfg = npcCfg(), R = npcRoster(), sc = mbwom.currentScene || 1, now = Date.now();
+        let keys = Object.keys(R);
+        while (keys.length < cfg.n) { const k = 'npc' + npcRand(100000, 999999); if (!R[k]) { R[k] = npcNew(); keys.push(k); } }
+        if (keys.length > cfg.n) {                                          // (bajaron cuántos: se van los que sobran)
+            keys.slice(cfg.n).forEach(function (k) { const mid = npcMobOf(k); if (mid) npcDespawn(mid, mbwom.mobs[mid], R[k]); delete R[k]; });
+            keys = keys.slice(0, cfg.n);
+        }
+        const P = npcReal();
+        keys.forEach(function (k) {
+            const E = R[k]; if (!E) return;
+            const mid = npcMobOf(k);
+            if (mid) {
+                const m = mbwom.mobs[mid];
+                const near = P.some(function (p) { return Math.abs(p.x - m.x) < 90 && Math.abs(p.y - m.y) < 60; });
+                E.far = near ? 0 : (E.far | 0) + 2;
+                if (E.far >= 60 && !(m.dead > 0)) npcDespawn(mid, m, E);
+                return;
+            }
+            if (E.on && E.s !== sc) return;                                // (está en otra dimensión)
+            if (E.on && E.s === sc) E.on = 0;                              // (su mob ya no está: se fue)
+            if (!P.length || (E.back || 0) > now) return;
+            if (Math.random() < .5) npcSpawn(k, E, npcPick(P));           // (no todos a la vez)
+        });
+    }
+    // 🧠 cada segundo, cada uno: recoger, comer, a dónde ir
+    function npcThink(id, m) {
+        let R = npcRoster()[m.mbweNPC.id];
+        if (!R) {                                                          // (ahora llevo yo la partida y no lo tenía: lo anoto)
+            if (!m.mbweNPC.n) { delete mbwom.mobs[id]; S.tmp.delete(id); return; }
+            const k = npcKit(); R = npcRoster()[m.mbweNPC.id] = { n: String(m.mbweNPC.n), sk: String(m.skin || npcSkin()), inv: k.inv, armors: k.armors, sel: 0, fd: 20, on: 1, s: mbwom.currentScene || 1, back: 0, kills: 0, deaths: 0, born: Date.now() };
+        }
+        const d = tmpOf(id), now = Date.now();
+        // (la skin no existe: otra)
+        try { const im = typeof window.getSpawnskinImage === 'function' ? window.getSpawnskinImage(R.sk) : null; if (im && im.hasFailed && (R.skt | 0) < 6) { R.skt = (R.skt | 0) + 1; R.sk = npcSkin(); m.skin = R.sk; } } catch (e) { /* nada */ }
+        // 🍗 hambre y vida: comen cuando tienen hambre o poca vida; con la panza llena se curan solos
+        d.nt = (d.nt | 0) + 1;
+        if (d.nt % 30 === 0) R.fd = Math.max(0, (R.fd == null ? 20 : R.fd) - 1);
+        if ((R.fd < 14 || m.health < 12) && !(d.eatAt > now)) {
+            for (let i = 0; i < 45; i++) {
+                const it = R.inv[i]; if (isEmpty(it)) continue;
+                const fd = npcFood(it[0]); if (!fd || !(fd.f > 0)) continue;
+                it[1]--; if (it[1] <= 0) R.inv[i] = empty();
+                R.fd = Math.min(20, (R.fd | 0) + Math.max(1, Math.round(fd.f)));
+                if (fd.h) m.health = Math.min(maxHealth(m), m.health + fd.h);
+                d.eatAt = now + 3000;
+                sndAt('eat', m.x, m.y);
+                break;
+            }
+        }
+        if (R.fd >= 17 && m.health < maxHealth(m) && d.nt % 4 === 0) m.health = Math.min(maxHealth(m), m.health + 1);
+        // 🧲 lo que hay en el suelo, cerca: se lo lleva
+        let goDrop = null, gd2 = 64;
+        for (let j = S.drops.length - 1; j >= 0; j--) {
+            const q = S.drops[j]; if (!q || (q.age | 0) < FPS) continue;
+            const dx = q.x - m.x, dy = q.y - (m.y - .5), dd = dx * dx + dy * dy;
+            if (dd < 2) {
+                const left = npcGive(R, q.id, q.n, q.dmg, q.ex);
+                if (left < q.n) {
+                    q.n = left; if (q.n <= 0) S.drops.splice(j, 1);
+                    if (S.mp && q.nid) mpSend({ tipo: 'juego_tomado', nid: q.nid, n: Math.max(0, q.n) });
+                    sndAt('pop', m.x, m.y, { vary: .4 });
+                }
+            } else if (dd < gd2 && Math.abs(dy) < 4) { gd2 = dd; goDrop = q; }
+        }
+        npcEquip(R); npcSync(m);
+        R.hp = m.health;
+        // 🚶 a dónde va: ⚔ peleando, tras el jugador; si no, a lo que hay en el suelo; 🪓⛏📦 lo que esté haciendo; a veces con
+        //    un jugador; si no, pasea
+        if (npcFightThink(id, m, d, now)) return;
+        let go = null;
+        if (goDrop && !d.dig) go = { x: goDrop.x, y: goDrop.y, max: 12, min: .3 };
+        else if (npcActThink(id, m, d, R, now)) return;
+        else {
+            if (!d.npcPlan || now > d.npcPlan.until) {
+                const P = npcReal(), near = P.filter(function (p) { return Math.abs(p.x - m.x) < 26 && Math.abs(p.y - m.y) < 8; });
+                if (near.length && Math.random() < .4) d.npcPlan = { who: npcPick(near).id, until: now + npcRand(8000, 20000) };
+                else d.npcPlan = { x: m.x + (Math.random() < .5 ? -1 : 1) * npcRand(3, 14), until: now + npcRand(4000, 10000) };
+            }
+            const pl = d.npcPlan;
+            if (pl.who) { const pp = plPos(pl.who); if (pp) go = { x: pp.x, y: pp.y, max: 26, min: npcRand(2, 5) }; else d.npcPlan = null; }
+            else if (pl.x != null) go = { x: pl.x, y: m.y, max: 20, min: .8 };
+        }
+        d.npcGo = go;
+    }
+    function npcSteer(id, m, d) {
+        const g = d.npcGo; if (!g) return;
+        d.following = true; d.isFrightened = false; d.followPoint.x = g.x; d.followPoint.y = g.y; d.followMax = g.max; d.followMin = g.min;
+    }
+    function npcMobHook(id, c, d) {                                      // (lo llama el ciclo de los mobs)
+        if ((S.tick + (d.salt | 0) * 5) % FPS === 0 || d.npcGo === undefined) npcThink(id, c);
+        if (npcDigStep(id, c, d)) return;                                  // ⛏ picando: quieto
+        if (d.fight) npcFightBuild(id, c, d);                              // ⚔ torre / puente
+        npcSteer(id, c, d);
+    }
+    // 💀 al morir: suelta todo y vuelve en un rato con otras cosas
+    function npcDied(id, m) {
+        const R = npcRoster()[m.mbweNPC.id]; if (!R) return;
+        const drop = (it) => { if (!isEmpty(it)) addDrop(it[0], m.x + (Math.random() - .5) * .6, m.y - .5, it[1] | 0, it[2] || 0, it[3] || {}); };
+        R.inv.forEach(drop);
+        R.armors.forEach(function (a) { if (a && a[0] && a[0] !== 'air') drop([a[0], 1, a[1] || 0, a[2] || {}]); });
+        m.handItems = []; m.armor = []; m.drops = []; m.defaultDrops = false;
+        let by = null; const L = m.lastDamageID;
+        if (L === PLAYER_ID) by = myNameNet(); else if (isRemoteId(L)) { const r = remoteOf(L); by = r && r.name; } else if (L && mbwom.mobs[L]) { const k = mbwom.mobs[L]; by = isNpc(k) ? (npcRoster()[k.mbweNPC.id] || {}).n : (D.mobs[k.type] && D.mobs[k.type].name) || k.type; }
+        if (by && L && mbwom.mobs[L] && isNpc(mbwom.mobs[L])) { const KR = npcRoster()[mbwom.mobs[L].mbweNPC.id]; if (KR) KR.kills = (KR.kills | 0) + 1; }
+        const t = '☠ ' + (by ? tr('npc_slain', '{name} was slain by {by}').replace('{name}', R.n).replace('{by}', by) : tr('npc_died', '{name} died').replace('{name}', R.n));
+        say(t); if (S.mp) mpSend({ tipo: 'juego_sys', autor: R.n, k: 'npc', t: t });
+        const k = npcKit(); R.inv = k.inv; R.armors = k.armors; R.sel = 0; R.fd = 20; R.hp = 20;
+        R.deaths = (R.deaths | 0) + 1; R.on = 0; R.back = Date.now() + npcRand(40, 90) * 1000;
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+    }
+    // ⚔ (NPCs, parte 2) peleas: SOLO A VECES atacan a un jugador de verdad que tengan cerca (más seguido en difícil), y siempre
+    //    se defienden si les pegan. Nunca a otro NPC ni a alguien en creativo o espectador. Mientras pelean ponen bloques para
+    //    subir a donde estás o para cruzar un hueco (los bloques se quedan). Nada dentro de una zona protegida (My Zone).
+    const NPC_DIFF = { easy: { p: .05, dmg: .6, reach: 9, cd: 2 }, normal: { p: .1, dmg: 1, reach: 12, cd: 1.5 }, hard: { p: .2, dmg: 1.3, reach: 16, cd: 1.1 } };   // (cd: segundos entre golpes, como un jugador)
+    const npcDiff = () => NPC_DIFF[npcCfg().diff] || NPC_DIFF.normal;
+    const NPC_BUILD = { dt: 1, cs: 1, wp: 1, wd: 1, r: 1, gs: 1 };
+    function npcZoned(x, y) {
+        if (!modOn('myzone')) return false;
+        const L = zonesHere();
+        for (let i = 0; i < L.length; i++) { const rc = L[i].rc; if (x >= rc.x0 && x <= rc.x1 && y >= rc.y0 && y <= rc.y1) return true; }
+        return false;
+    }
+    function npcCanHit(pid) {                                            // (¿a ese jugador se le puede pelear?)
+        if (pid === PLAYER_ID) { const w = W(); return S.playing && !(w.dead > 0) && (w.gamemode == 0 || w.gamemode == 2) && !effLv('invisibility'); }
+        const r = remoteOf(pid); return !!(r && (r.gm == 0 || r.gm == 2));
+    }
+    function npcFightStart(id, m, d, who, secs) {
+        d.fight = { who: who, until: Date.now() + secs * 1000 };
+        m.aggro = 'hostile'; m.target = who; m.focus = who; m.aggressiveness = 1;
+    }
+    function npcFightEnd(m, d) {
+        d.fight = null; d.fightCd = Date.now() + npcRand(30, 70) * 1000;
+        m.aggro = 'passive'; m.target = null; m.focus = null; m.aggressiveness = 0;
+    }
+    // (cada segundo) ¿pelea? true = está peleando (y ya sabe a dónde ir)
+    function npcFightThink(id, m, d, now) {
+        const hb = d.npcHitBy;
+        if (hb && now - hb.at < 4000 && isPl(hb.who) && npcCanHit(hb.who) && (!d.fight || d.fight.who !== hb.who)) npcFightStart(id, m, d, hb.who, npcRand(20, 40));   // (le pegaron: se defiende)
+        d.npcHitBy = null;
+        if (!d.fight && !(d.fightCd > now)) {
+            const D0 = npcDiff();
+            const P = npcReal().filter(function (p) { return Math.abs(p.x - m.x) < D0.reach && Math.abs(p.y - m.y) < 6 && npcCanHit(p.id); });
+            if (P.length && Math.random() < D0.p / 6) npcFightStart(id, m, d, npcPick(P).id, npcRand(15, 40));
+        }
+        const F = d.fight; if (!F) return false;
+        const tp = plPos(F.who);
+        if (!tp || !npcCanHit(F.who) || now > F.until || Math.abs(tp.x - m.x) > 32 || Math.abs(tp.y - m.y) > 20) { npcFightEnd(m, d); return false; }
+        m.aggro = 'hostile'; m.target = F.who; m.focus = F.who; m.aggressiveness = 1;
+        d.npcGo = { x: tp.x, y: tp.y, max: 32, min: .3 };
+        return true;
+    }
+    function npcBuildItem(R) { for (let i = 0; i < 45; i++) { const it = R.inv[i]; if (!isEmpty(it) && NPC_BUILD[it[0]]) return i; } return -1; }
+    function npcPut(R, x, y) {                                           // (pone un bloque suyo; false = no pudo)
+        if (x < 0 || y < 1 || fg(x, y) !== 'air' || npcZoned(x, y)) return false;
+        const i = npcBuildItem(R); if (i < 0) return false;
+        const it = R.inv[i];
+        setBlock(x, y, it[0]); blockSnd(it[0], 'place', x, y);
+        it[1]--; if (it[1] <= 0) R.inv[i] = empty();
+        return true;
+    }
+    // (cada paso, peleando) subir a donde está el jugador o cruzar un hueco poniendo bloques
+    function npcFightBuild(id, m, d) {
+        const F = d.fight; if (!F || (d.putAt | 0) > S.tick || m.dead > 0) return;
+        const tp = plPos(F.who); if (!tp) return;
+        const R = npcRoster()[m.mbweNPC.id]; if (!R) return;
+        const bx = Math.floor(m.x), fy = Math.floor(-m.y + .5), ty = Math.floor(-tp.y + .1), dx = tp.x - m.x;
+        const onGround = solidAt(bx, fy - 1);
+        // ⬆ está arriba de mí (2 o más) y cerca: torre debajo de mí
+        if (ty - fy >= 2 && Math.abs(dx) < 3 && onGround && !solidAt(bx, fy + 1) && !solidAt(bx, fy + 2) && fg(bx, fy) === 'air') {
+            m.y -= 1; m.speedY = 0;
+            if (npcPut(R, bx, fy)) { d.putAt = S.tick + Math.round(FPS * .45); d.swing = 8; return; }
+            m.y += 1; return;
+        }
+        // ➡ un hueco enfrente (y el jugador más o menos a mi altura, del otro lado): puente
+        const dir = dx > 0 ? 1 : -1, nx = bx + dir;
+        if (Math.abs(dx) > 1.5 && Math.abs(ty - fy) <= 2 && onGround && !solidAt(nx, fy - 1) && !solidAt(nx, fy - 2) && fg(nx, fy) === 'air' && fg(nx, fy + 1) === 'air') {
+            if (npcPut(R, nx, fy - 1)) { d.putAt = S.tick + Math.round(FPS * .45); d.swing = 8; }
+        }
+    }
+    // 🪓⛏📦 (NPCs, parte 3) cuando hay un jugador de verdad cerca: talan árboles, hacen pozos para bajar a minar (y buscan
+    //    minerales en túneles), y abren cofres para tomar o dejar cosas. Solo rompen bloques NATURALES (troncos, hojas, tierra,
+    //    piedra, minerales, arena, grava, nieve): nunca lo que construyen los jugadores, nada dentro de una zona protegida
+    //    (My Zone) y no abren cofres con candado (Privated Chest).
+    const NPC_NAT = { dt: 1, dtg: 1, r: 1, sd: 1, gv: 1, snow: 1, clore: 1, in: 1, gd: 1, dmore: 1, rs: 1, lap: 1, to: 1, wd: 1, wd1: 1, lv: 1, lv1: 1, lv2: 1, lv3: 1, lv4: 1 };
+    const NPC_ORE = { clore: 1, in: 1, gd: 1, dmore: 1, rs: 1, lap: 1, to: 1 };
+    const NPC_LOG = { wd: 1, wd1: 1 };
+    const npcToolFor = (t) => NPC_LOG[t] || /^lv/.test(t) ? /Axe$/ : (t === 'dt' || t === 'dtg' || t === 'sd' || t === 'gv' || t === 'snow') ? /Shovel$/ : /Pickaxe$/;
+    function npcTool(R, t) {                                             // (la mejor herramienta para ese bloque, si tiene)
+        const re = npcToolFor(t), mi = bd(t === 'dtg' ? 'dt' : t, 'mining') || {}; let best = null, bf = Infinity;
+        for (let i = 0; i < 45; i++) { const it = R.inv[i]; if (isEmpty(it) || !re.test(it[0]) || /Hoe$/.test(it[0])) continue; const f = mi[it[0]]; if (f != null && f < bf) { bf = f; best = it[0]; } }
+        return best;
+    }
+    function npcDigTime(t, tool) {
+        const mi = bd(t === 'dtg' ? 'dt' : t, 'mining'); if (!mi) return -1;   // (el pasto se pica como la tierra)
+        const f = tool && mi[tool] != null ? mi[tool] : mi.None; if (f == null) return -1;
+        return Math.max(4, (Math.max(1, Math.floor(f)) / 25 * FPS) | 0);
+    }
+    function npcCanDig(R, x, y) {
+        const t = fg(x, y);
+        if (!NPC_NAT[t] || y < 3 || npcZoned(x, y)) return false;
+        if (/^(r|clore|in|gd|dmore|rs|lap|to)$/.test(t) && !npcTool(R, t)) return false;   // (piedra y minerales: con pico)
+        for (const q of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const n = fg(x + q[0], y + q[1]); if (bd(n, 'liquid') == 1 || n === 'la' || n === 'wr') return false; }   // (nada de agua ni lava)
+        return true;
+    }
+    function npcStartDig(id, m, d, R, x, y) {
+        const t = fg(x, y), tool = npcTool(R, t), n = npcDigTime(t, tool);
+        if (n < 0) return false;
+        d.dig = { x: x, y: y, t: t, left: n, tool: tool };
+        if (tool) { const i = R.inv.findIndex(function (q) { return !isEmpty(q) && q[0] === tool; }); m.handItems = [[tool, 1, 0, {}], null]; d.digSlot = i; }
+        return true;
+    }
+    function npcBreak(R, x, y, tool) {                                   // (como si lo picara un jugador: suelta lo suyo)
+        const t = fg(x, y); if (!NPC_NAT[t]) return;
+        blockSnd(t, 'break', x, y);
+        setBlock(x, y, null);
+        const dw = bd(t, 'dropsWith'); if (dw && !dw[tool]) return;
+        let drop = bd(t, 'dropDifferent'); if (drop === 'na') drop = null; else if (drop == null) drop = t === 'dtg' ? 'dt' : t;
+        if (/^lv/.test(t)) { const fruit = { lv1: 'ap', lv2: 'or', lv3: 'gap', lv4: 'lemon' }[t]; if (fruit) addDrop(fruit, x + .5, -y - .5, 1, 0, {}); drop = Math.random() < 1 / 12 ? 'sl' : null; }
+        if (Array.isArray(drop)) drop = drop[0];
+        if (drop) addDrop(drop, x + .5, -y - .5, 1, 0, {});
+    }
+    // (cada paso) picando: si se alejó o ya no está el bloque, lo deja
+    function npcDigStep(id, m, d) {
+        const g = d.dig; if (!g) return false;
+        const R = npcRoster()[m.mbweNPC.id];
+        const reach = Math.abs(g.x + .5 - m.x) <= 2.4 && g.y - Math.floor(-m.y + .5) >= -2 && g.y - Math.floor(-m.y + .5) <= 3;
+        if (!R || fg(g.x, g.y) !== g.t || !reach || m.dead > 0 || d.fight) { d.dig = null; if (R) npcSync(m); return false; }
+        d.keys.left = d.keys.right = false; d.following = false;
+        m.direction = g.x + .5 > m.x ? 1 : 0;
+        d.swing = 6;
+        if (g.left % 13 === 0) blockSnd(g.t, 'mine', g.x, g.y);
+        if (--g.left > 0) return true;
+        npcBreak(R, g.x, g.y, g.tool);
+        d.dig = null; npcSync(m);
+        return true;
+    }
+    function npcNearest(m, r, ry, fn) {                                  // (el bloque más cercano que cumple)
+        const bx = Math.floor(m.x), by = Math.floor(-m.y + .5); let best = null, bd2 = Infinity;
+        for (let y = by - ry; y <= by + ry; y++) for (let x = bx - r; x <= bx + r; x++) { if (!fn(fg(x, y), x, y)) continue; const dd = (x - bx) * (x - bx) + (y - by) * (y - by) * 2; if (dd < bd2) { bd2 = dd; best = [x, y]; } }
+        return best;
+    }
+    // 📦 abrir un cofre: tomar algo o dejar algo
+    function npcChest(m, R, x, y) {
+        if (S.openBoxAt && S.openBoxAt.x === x && S.openBoxAt.y === y) return;   // (lo tengo abierto yo)
+        const st0 = mbwom.getBlockState(x, y); if (!st0 || st0.type !== 'chest') return;
+        const L = Array.isArray(st0.chests) ? JSON.parse(JSON.stringify(st0.chests)) : []; while (L.length < 27) L.push(empty());
+        sndAt('chestopen', x + .5, -(y + .5));
+        const full = L.map(function (q, i) { return isEmpty(q) ? -1 : i; }).filter(function (i) { return i >= 0; });
+        if (full.length && Math.random() < .7) {                         // (toma 1 o 2 cosas)
+            for (let k = 0; k < npcRand(1, 2) && full.length; k++) {
+                const i = full.splice(Math.floor(Math.random() * full.length), 1)[0], it = L[i];
+                const take = Math.max(1, Math.ceil(it[1] * (Math.random() < .5 ? 1 : .5)));
+                const left = npcGive(R, it[0], take, it[2], it[3]); const got = take - left;
+                if (got > 0) { it[1] -= got; if (it[1] <= 0) L[i] = empty(); }
+            }
+        } else {                                                          // (deja algo que no le sirve)
+            const j = R.inv.findIndex(function (q, i) { return i >= 9 && !isEmpty(q) && !hitOf(q[0]) && armPart(q[0]) < 0 && !npcFood(q[0]); });
+            const e = L.findIndex(isEmpty);
+            if (j >= 0 && e >= 0) { const it = R.inv[j], n = Math.max(1, Math.ceil(it[1] / 2)); L[e] = [it[0], n, it[2] || 0, it[3] || {}]; it[1] -= n; if (it[1] <= 0) R.inv[j] = empty(); }
+        }
+        mbwom.setBlockState(x, y, Object.assign({}, st0, { chests: L }));
+        R.chestAt = R.chestAt || {}; R.chestAt[x + ',' + y] = Date.now();
+    }
+    // (cada segundo, sin pelear) ¿qué hace? true = ya tiene algo que hacer
+    function npcActThink(id, m, d, R, now) {
+        if (d.dig) return true;
+        const P = npcReal(); if (!P.some(function (p) { return Math.abs(p.x - m.x) < 40 && Math.abs(p.y - m.y) < 30; })) { d.act = null; return false; }   // (solo con alguien cerca)
+        const bx = Math.floor(m.x), fy = Math.floor(-m.y + .5);
+        if (!d.act || now > d.act.until) {
+            const r = Math.random();
+            d.act = null;
+            if (r < .3) { const t = npcNearest(m, 12, 4, function (t0, x, y) { return NPC_LOG[t0] && !npcZoned(x, y); }); if (t) d.act = { k: 'chop', x: t[0], until: now + 30000 }; }
+            else if (r < .55 && R.inv.some(function (q) { return !isEmpty(q) && /Pickaxe$/.test(q[0]); })) d.act = { k: 'mine', y0: fy, depth: npcRand(8, 22), dir: Math.random() < .5 ? -1 : 1, until: now + npcRand(30, 60) * 1000 };
+            else if (r < .72) {
+                const c = npcNearest(m, 10, 3, function (t0, x, y) { return t0 === 'chest' && !npcZoned(x, y) && !(LOCKABLE.chest && lockAt(x, y)) && !((R.chestAt || {})[x + ',' + y] > now - 120000); });
+                if (c) d.act = { k: 'chest', x: c[0], y: c[1], until: now + 20000 };
+            }
+            if (!d.act) return false;
+        }
+        const A = d.act;
+        if (A.k === 'chop') {                                              // 🪓 el tronco: de abajo hacia arriba lo que alcanza
+            let t = null;
+            for (let y = fy - 1; y <= fy + 4 && !t; y++) for (const x of [A.x, A.x - 1, A.x + 1]) if (NPC_LOG[fg(x, y)] && npcCanDig(R, x, y)) { t = [x, y]; break; }
+            if (!t) { const far = npcNearest(m, 3, 6, function (t0, x, y) { return NPC_LOG[t0] && Math.abs(x - A.x) <= 1; }); if (!far) { d.act = null; return false; } d.npcGo = { x: far[0] + .5 + (m.x < far[0] ? -1 : 1), y: m.y, max: 16, min: .4 }; return true; }
+            if (Math.abs(t[0] + .5 - m.x) > 2) { d.npcGo = { x: t[0] + .5 + (m.x < t[0] ? -1.2 : 1.2), y: m.y, max: 16, min: .4 }; return true; }
+            npcStartDig(id, m, d, R, t[0], t[1]); return true;
+        }
+        if (A.k === 'mine') {                                              // ⛏ un pozo hacia abajo y luego un túnel buscando minerales
+            const ore = npcNearest(m, 2, 2, function (t0, x, y) { return NPC_ORE[t0] && npcCanDig(R, x, y); });
+            if (ore) { npcStartDig(id, m, d, R, ore[0], ore[1]); return true; }
+            if (A.y0 - fy < A.depth && fy > 6) {
+                if (npcCanDig(R, bx, fy - 1)) { npcStartDig(id, m, d, R, bx, fy - 1); return true; }
+                A.depth = A.y0 - fy;                                       // (abajo no se puede: aquí empieza el túnel)
+            }
+            const nx = bx + A.dir;
+            for (const y of [fy + 1, fy]) if (solidAt(nx, y)) { if (npcCanDig(R, nx, y)) { npcStartDig(id, m, d, R, nx, y); return true; } A.dir = -A.dir; return true; }
+            d.npcGo = { x: nx + .5, y: m.y, max: 6, min: .2 };
+            return true;
+        }
+        if (A.k === 'chest') {                                             // 📦
+            if (fg(A.x, A.y) !== 'chest') { d.act = null; return false; }
+            if (Math.abs(A.x + .5 - m.x) > 1.8 || Math.abs(-(A.y) - m.y) > 3) { d.npcGo = { x: A.x + .5, y: -A.y, max: 14, min: .8 }; return true; }
+            npcChest(m, R, A.x, A.y); d.act = null; return false;
+        }
+        return false;
+    }
+    // 🖌 jugando se dibujan como jugadores (main.js no los dibuja como mobs)
+    function drawNpcs(c2) {
+        if (!npcOn() && !Object.keys(mbwom.mobs).some(function (k) { return isNpc(mbwom.mobs[k]); })) return;
+        const frank = window.mbwPlay && window.mbwPlay.frank; if (!(frank && frank.complete && frank.naturalWidth >= 272)) return;
+        const ts = tileSize, pw = ts * 16 / 11, ph = ts * 2, host = !S.mp || roomHost() || mpHost() || isAdminMe();
+        const R = npcRoster();
+        for (const id in mbwom.mobs) {
+            const m = mbwom.mobs[id]; if (!isNpc(m)) continue;
+            const sx = (Number(m.x) - camera.x) * ts, sy = canvas.height - (-Number(m.y) - camera.y) * ts;
+            if (sx < -pw * 2 || sx > canvas.width + pw * 2 || sy < -ph || sy > canvas.height + ph * 2) continue;
+            const d = tmpOf(id), last = d.animX === undefined ? m.x : d.animX; d.animX = m.x;
+            d.walkDist = (d.walkDist || 0) + Math.abs(m.x - last);
+            const moving = Math.abs(m.x - last) > .002;
+            let a = 'idle';
+            if (m.dead > 0 || d.hurt > 0) a = 'hurt'; else if (d.swing > 0) a = 'mine'; else if (m.falling && Math.abs(Number(m.speedY) || 0) > .01) a = 'jump'; else if (moving) a = 'walk';
+            const L = FR[a]; const fi = a === 'walk' ? L[Math.floor(d.walkDist / .32) % L.length] : a === 'mine' ? L[Math.floor(S.tick / 3) % L.length] : L[0];
+            if (d.swing > 0) d.swing--;
+            const sheet = skinSheet(m.skin) || frank;
+            c2.save(); c2.imageSmoothingEnabled = false; c2.translate(sx, sy);
+            if (m.dead > 0) { c2.globalAlpha = Math.max(0, 1 - m.dead / 40); c2.rotate(Math.min(1.4, m.dead / 12) * (m.direction === 1 ? -1 : 1)); }
+            c2.save();
+            if (m.direction === 1) c2.scale(-1, 1);
+            const nf = Math.max(1, Math.floor((sheet.naturalWidth || sheet.width) / 16)), ff = fi < nf ? fi : 0;
+            if (window.mbwPlay.frameOf) c2.drawImage(window.mbwPlay.frameOf(sheet, ff), 0, 0, 16, 22, -pw / 2, -ph, pw, ph); else c2.drawImage(sheet, ff * 16, 0, 16, 22, -pw / 2, -ph, pw, ph);
+            if (typeof drawMobArmorOverlay === 'function') { try { drawMobArmorOverlay(c2, m, -pw / 2, -ph, pw, ph, 1); } catch (e) { /* nada */ } }
+            const h = Array.isArray(m.handItems) && m.handItems[0];
+            if (h && h[0] && window.mbwPlay.drawHeld) { try { window.mbwPlay.drawHeld(c2, h[0], fi, pw, ph); } catch (e) { /* nada */ } }
+            if (d.hurt > 0) { c2.globalCompositeOperation = 'source-atop'; c2.fillStyle = 'rgba(255,0,0,0.35)'; c2.fillRect(-pw / 2, -ph, pw, ph); }
+            c2.restore();
+            if (!(m.dead > 0)) {
+                const E = R[m.mbweNPC.id], nm = (E && E.n) || m.mbweNPC.n || 'Player', label = (host ? '🤖 ' : '') + nm;
+                const fs = Math.max(10, Math.round(ts * 0.42));
+                c2.font = 'bold ' + fs + 'px Arial, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'bottom';
+                const tw = c2.measureText(label).width;
+                c2.fillStyle = 'rgba(0,0,0,0.45)'; c2.fillRect(-tw / 2 - 4, -ph - fs - 8, tw + 8, fs + 5);
+                c2.fillStyle = '#fff'; c2.fillText(label, 0, -ph - 5);
+            }
+            c2.restore();
+        }
+    }
+    // 📋 para las listas de jugadores (Tab, pausa): los NPCs que andan por aquí
+    function npcList() {
+        const R = npcRoster(), out = [], seen = {};
+        for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (!isNpc(m) || m.dead > 0) continue; const E = R[m.mbweNPC.id] || m.mbweNPC; if (!E.n || seen[m.mbweNPC.id]) continue; seen[m.mbweNPC.id] = 1; out.push({ key: m.mbweNPC.id, mob: id, name: E.n, hp: m.health, fd: E.fd }); }
+        return out;
+    }
+    // 🖥 en la lista de servidores: cuántos NPCs se suman (el anfitrión de la sala lo pone en la sala)
+    function npcRoomCount() {
+        try { const v = npcOn() ? npcCfg().n : 0; if (S.mp && typeof isHost !== 'undefined' && isHost && window.myRoomRef && S.npcRoomV !== v) { S.npcRoomV = v; window.myRoomRef.update({ npcs: v }); } } catch (e) { /* nada */ }
+    }
+    window.mbwPlay.npc = {
+        on: npcOn, cfg: npcCfg, setCfg: npcSetCfg, list: npcList, roster: npcRoster, isNpc: isNpc,
+        hostView: function () { return !S.mp || roomHost() || mpHost() || isAdminMe(); },     // (👑 solo el anfitrión sabe que son NPCs)
+        canEdit: function () { return S.playing && (!S.mp || mpHost()) && (!S.mp || roomHost() || isAdminMe() || mpHost()); },   // (🎒 su inventario: quien lleva la partida)
+        rec: function (key) { return npcRoster()[key] || null; },
+        changed: function (key) { const mid = npcMobOf(key); const R = npcRoster()[key]; if (mid && R) { npcEquip(R); npcSync(mbwom.mobs[mid]); } if (typeof worldDirty !== 'undefined') worldDirty = true; },
+        tick: function () { const t = S.tick; S.tick = FPS * 2 * 1000 + 11; try { tickNpcs(); } finally { S.tick = t; } },
+        think: function (id) { const m = mbwom.mobs[id]; if (isNpc(m)) npcThink(id, m); },
+        roomCount: npcRoomCount, name: npcName, kit: npcKit
+    };
+    window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && isNpc(m)); };   // (main.js: jugando no se dibujan como mobs)
     // 🍎 clic derecho sobre un aldeano / un aldeano zombie
     function villUse(mid, m, id) {
         if (isVill(m)) return vWinOpen(mid);
@@ -5921,6 +6465,7 @@
         tickScan();                                                   // 🔍 (mod Ore Scanner)
         tickDmgNums();                                                // 💥 (mod Damage Numbers)
         tickVillagers();                                              // 🧑‍🌾 (mod Villagers)
+        tickNpcs();                                                   // 🤖 (mod NPCs)
         tickLife();
         if (S.spect) spectFollow();
         if (S.ench && (fg(S.ench.x, S.ench.y) !== 'enchant' || Math.pow(S.ench.x + .5 - w.worldX, 2) + Math.pow(-S.ench.y - .5 - w.worldY, 2) > 36)) closeEnchant();   // (lejos o la rompieron)
@@ -6158,6 +6703,15 @@
             c2.globalAlpha = al; S.hbDrawn.push('m' + id);
             const mx = maxHealth(m), hp = Math.max(0, Math.min(mx, Number(m.health)));
             if (!isFinite(hp)) continue;
+            if (isNpc(m)) {                                              // 🤖 como un jugador: arriba de su nombre, vida y hambre
+                const E = npcRoster()[m.mbweNPC.id] || m.mbweNPC, fsN0 = Math.max(10, Math.round(ts * .42));
+                let bottom = toScreen(m.x, m.y).y - ts * 2 - fsN0 - 11;
+                const sx0 = (m.x - camera.x) * ts;
+                bottom -= iconRows(c2, hs, hp, 20, sx0, bottom, sz) + 2;
+                if (fs2 && isFinite(Number(E.fd))) iconRows(c2, fs2, Number(E.fd), 20, sx0, bottom, sz);
+                S.hbDrawn[S.hbDrawn.length - 1] += '+food';
+                c2.globalAlpha = 1; continue;
+            }
             // arriba del dibujo del mob y de su nombre (main.js drawMobs: el nombre va 8 px arriba del dibujo)
             let dh = 2; try { if (typeof getMobDrawInfo === 'function') dh = getMobDrawInfo(m, true).h || 2; } catch (e) { /* nada */ }
             const top = toScreen(m.x, m.y).y - dh * ts;
@@ -6977,7 +7531,7 @@
             const cnt = {};
             try { (window.mbwAch ? window.mbwAch.ranking() : []).forEach(function (r) { cnt[r.uid] = r.count; }); } catch (e) { /* nada */ }
             const list = M.playerList().filter(function (p) { return p.online; })
-                .map(function (p) { return { name: String(p.name || 'Player'), host: !!p.host, me: !!p.me, n: cnt[p.uid] || 0 }; })
+                .map(function (p) { return { name: (p.npc && window.mbwPlay.npc.hostView() ? '🤖 ' : '') + String(p.name || 'Player'), host: !!p.host, me: !!p.me, n: cnt[p.uid] || 0 }; })
                 .sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
             const key = JSON.stringify(list);
             if (key === this.key) return; this.key = key;
@@ -8149,6 +8703,7 @@
         const nw = function () {
             if (S.playing) {
                 if (S.mp && window.mbwMpPlay) { try { window.mbwMpPlay.draw(); } catch (e) { /* nada */ } }   // 🎮 los otros jugadores (debajo del mío)
+                try { drawNpcs(window.ctx || ctx); } catch (e) { /* nada */ }   // 🤖 los NPCs, como jugadores
                 if (!drawFrank()) o.apply(this, arguments);
                 drawExtras();
                 return;
@@ -8217,7 +8772,7 @@
                 runCommand(c, { forced: true }); hud.dirty = true;
                 return true;
             },
-            hurtMe: function (amount, cause) { if (S.playing) ouch(1, Number(amount) || 0, String(cause || 'attack')); },
+            hurtMe: function (amount, cause, nm) { if (!S.playing) return; if (nm) S.hitBy = { m: 'spawnskin', t: Date.now(), nm: String(nm).slice(0, 40) }; ouch(1, Number(amount) || 0, String(cause || 'attack')); },
             hitMob: function (id, dmg, kx, ky, by, loot) {
                 const m = mbwom.mobs[id]; if (!S.playing || !m || m.dead > 0) return;
                 hurtMob(id, Math.max(0, Number(dmg) || 0), 'attack', by);

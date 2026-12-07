@@ -1181,6 +1181,7 @@ function drawMobs() {
             if (screenX < -cullPad || screenX > canvas.width + cullPad || screenY < -cullPad || screenY > canvas.height + cullPad) {
                 continue;
             }
+            if (window.mbwNpcHide && window.mbwNpcHide(mob)) continue;   // 🤖 (jugando, los NPCs se dibujan como jugadores: play-mode.js)
             
             // Tamaño y dibujo del mob: salen de getMobDrawInfo(), la MISMA función que usa el clic del mouse,
             // así el área donde se puede hacer clic es exactamente la que se ve en pantalla.

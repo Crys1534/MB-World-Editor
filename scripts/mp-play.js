@@ -523,7 +523,13 @@
             return;
         }
         // 🧩 el anfitrión instaló / quitó un mod
-        if (t === 'juego_mods') { if (d.peerId !== myPeer() && (d.peerId === M.roomHostPeer() || d.peerId === M.leaderPeer)) applyMods(d.m); return; }
+        if (t === 'juego_mods') {
+            if (d.peerId !== myPeer() && (d.peerId === M.roomHostPeer() || d.peerId === M.leaderPeer)) {
+                if (d.npc && typeof d.npc === 'object' && mbwom.world) mbwom.world.mbweNpcCfg = { n: Number(d.npc.n) | 0, diff: String(d.npc.diff || 'normal') };   // 🤖
+                applyMods(d.m);
+            }
+            return;
+        }
         // 🏠 el anfitrión de la sala cambió "los invitados pueden usar comandos" mientras la partida la llevo yo
         if (t === 'juego_permisos') {
             if (M.on && M.role === 'host' && d.peerId && d.peerId === M.roomHostPeer()) { try { mbwom.world.mbweAllowCmds = !!d.cmds; } catch (e) { /* nada */ } send({ tipo: 'juego_activo', autor: myName(), peerId: myPeer(), cmds: !!d.cmds, tim: curTim() }); }
@@ -547,6 +553,7 @@
             const who = String(d.autor || 'Player');
             if (d.k === 'cmd') sysSay('[' + who + ': ' + String(d.t || '') + ']');
             else if (d.k === 'say') sysSay('[' + who + '] ' + String(d.t || ''));
+            else if (d.k === 'npc') sysSay(String(d.t || '').slice(0, 200));   // 🤖 (mod NPCs) entró / salió / murió
             else if (d.k === 'dim') { const n = Number(d.n); const dn = [null, tr('dim_overworld', 'Overworld'), tr('dim_nether', 'Nether'), tr('dim_end', 'End')][n]; if (dn) sysSay('🌀 ' + tr('mpplay_went_dim', '{name} went to the {dim}').replace('{name}', who).replace('{dim}', dn)); }
             return;
         }
@@ -573,7 +580,7 @@
         if (t === 'juego_tiro') { if (d.peerId !== myPeer() && window.mbwPlay && window.mbwPlay.net && window.mbwPlay.net.shot) window.mbwPlay.net.shot(d); return; }   // 🏹 lo que tiró otro (solo se ve)
         if (t === 'juego_emote') { const r = M.remotes[d.peerId]; if (r && window.customEmotes && window.customEmotes[d.e]) { r.emote = { e: String(d.e), t: Date.now() }; if (typeof worldDirty !== 'undefined') worldDirty = true; } return; }   // 😀
         if (t === 'juego_bloques' || t === 'juego_cambios') { applyBlocks(Number(d.s) || 1, d.c); return; }
-        if (t === 'juego_pedir' && M.role === 'host') { if (window.mbwAch) { window.mbwAch.apply(d.uid, d.autor, null); sendTo(d.peerId, { tipo: 'juego_logros', t: window.mbwAch.table() }); } sendChangesTo(d.peerId); try { if (window.mbwPlay.net && window.mbwPlay.net.lockTable) sendTo(d.peerId, { tipo: 'juego_candados', t: window.mbwPlay.net.lockTable() }); if (window.mbwPlay.net && window.mbwPlay.net.zoneTable) sendTo(d.peerId, { tipo: 'juego_zonas', t: window.mbwPlay.net.zoneTable() }); if (mbwom.world && mbwom.world.mbweBuilds) sendTo(d.peerId, { tipo: 'juego_build', op: 'all', t: mbwom.world.mbweBuilds, peerId: myPeer() }); if (mbwom.world && mbwom.world.mbweShop) sendTo(d.peerId, { tipo: 'juego_shop', op: 'all', t: mbwom.world.mbweShop, peerId: myPeer() }); sendTo(d.peerId, { tipo: 'juego_mods', m: curMods(), peerId: myPeer() }); } catch (e) { /* nada */ } sendMobListTo(d.peerId); sendDropsTo(d.peerId); sendPlayerTo(d.peerId, d.uid, d.autor); return; }
+        if (t === 'juego_pedir' && M.role === 'host') { if (window.mbwAch) { window.mbwAch.apply(d.uid, d.autor, null); sendTo(d.peerId, { tipo: 'juego_logros', t: window.mbwAch.table() }); } sendChangesTo(d.peerId); try { if (window.mbwPlay.net && window.mbwPlay.net.lockTable) sendTo(d.peerId, { tipo: 'juego_candados', t: window.mbwPlay.net.lockTable() }); if (window.mbwPlay.net && window.mbwPlay.net.zoneTable) sendTo(d.peerId, { tipo: 'juego_zonas', t: window.mbwPlay.net.zoneTable() }); if (mbwom.world && mbwom.world.mbweBuilds) sendTo(d.peerId, { tipo: 'juego_build', op: 'all', t: mbwom.world.mbweBuilds, peerId: myPeer() }); if (mbwom.world && mbwom.world.mbweShop) sendTo(d.peerId, { tipo: 'juego_shop', op: 'all', t: mbwom.world.mbweShop, peerId: myPeer() }); sendTo(d.peerId, { tipo: 'juego_mods', m: curMods(), npc: (mbwom.world && mbwom.world.mbweNpcCfg) || null, peerId: myPeer() }); } catch (e) { /* nada */ } sendMobListTo(d.peerId); sendDropsTo(d.peerId); sendPlayerTo(d.peerId, d.uid, d.autor); return; }
         if (t === 'juego_tuyo') { if (M.skipMine) M.skipMine = false; else if (M.role === 'guest' && !M.roomHostAtStart && window.mbwPlay.net && window.mbwPlay.net.loadMine) window.mbwPlay.net.loadMine(d.data, d.spawn, d.gm0); M.guestCmds = !!d.cmds; return; }
         if (t === 'juego_logro') { if (window.mbwAch) window.mbwAch.apply(d.uid, d.n, d.i, d.t); return; }                       // 🏆 otro jugador ganó un logro
         if (t === 'juego_logro_dar') { if (d.a === myPeer() && window.mbwAch) window.mbwAch.unlock(Number(d.i)); return; }         // 🏆 maté un mob del anfitrión
@@ -604,7 +611,7 @@
         if (t === 'juego_mobs') { applyMobs(d); return; }
         if (t === 'juego_mob_fuera') { if (M.role === 'guest' && !M.sceneLead() && Number(d.s) === curScene() && typeof d.id === 'string' && mbwom.mobs) { delete mbwom.mobs[d.id]; if (M.mobT) M.mobT.delete(d.id); } return; }   // 👻 un mob lejano desapareció
         if (t === 'juego_mobs_lista') { if (M.role === 'guest' && !M.sceneLead() && Number(d.s) === curScene() && Array.isArray(d.ids)) { const keep = new Set(d.ids); Object.keys(mbwom.mobs || {}).forEach(function (id) { if (!keep.has(id)) { delete mbwom.mobs[id]; M.mobT.delete(id); N.forget(id); } }); } return; }
-        if (t === 'juego_golpe') { if (d.a === myPeer()) N.hurtMe(d.dmg, d.causa); return; }
+        if (t === 'juego_golpe') { if (d.a === myPeer()) N.hurtMe(d.dmg, d.causa, d.nm); return; }
         if (t === 'juego_botin') { if (d.a === myPeer()) N.loot(d.l); return; }
         if (t === 'juego_pega') { if (iMove(d) && d.peerId) N.hitMob(String(d.id), d.dmg, d.kx, d.ky, 'rp:' + d.peerId, d.loot); return; }
         if (t === 'juego_boom') { if (Number(d.s) === curScene() && d.peerId !== myPeer()) N.boom(d.x, d.y, d.c, d.peerId ? 'rp:' + d.peerId : null); return; }
@@ -672,6 +679,8 @@
         Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; out.push({ name: r.name, uid: r.uid, online: true, host: rh ? k === rh : (M.role === 'guest' && r.name === M.hostName), ping: r.ping || 0 }); if (r.uid) seen[r.uid] = 1; });
         // (los que están en la sala pero no jugando: en el editor)
         (Array.isArray(window.roomPlayers) ? window.roomPlayers : []).forEach(function (p) { if (!p || !p.uid || seen[p.uid]) return; seen[p.uid] = 1; out.push({ name: p.name || p.username || 'Player', uid: p.uid, online: true, editing: true, ping: 0 }); });
+        // 🤖 (mod NPCs) los que andan por aquí: como uno más (solo el anfitrión sabe que son NPCs)
+        try { const NL = window.mbwPlay && window.mbwPlay.npc && window.mbwPlay.npc.on() ? window.mbwPlay.npc.list() : []; NL.forEach(function (q) { out.push({ name: q.name, uid: 'npc:' + q.key, online: true, npc: true, ping: 25 + (q.key.charCodeAt(q.key.length - 1) % 60) }); }); } catch (e) { /* nada */ }
         const P = (mbwom.world && mbwom.world.mbwePlayers) || {};
         Object.keys(P).forEach(function (u) { if (seen[u]) return; seen[u] = 1; out.push({ name: P[u].name || 'Player', uid: u, online: false, last: P[u].last || 0 }); });
         // 👥 servidor permanente: también los de su lista guardada en línea (todos los que alguna vez entraron)

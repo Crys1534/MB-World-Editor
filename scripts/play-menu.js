@@ -47,23 +47,24 @@
         const list = (M() && M().playerList) ? M().playerList() : [{ name: (localStorage.getItem('mbw_username') || 'Player'), online: true, me: true, host: true, ping: 0 }];
         const on = list.filter(function (p) { return p.online; }), off = list.filter(function (p) { return !p.online; }).sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
         // (el límite es de conectados A LA VEZ; la lista muestra a TODOS los que alguna vez jugaron)
-        const lim = inRoom() ? Math.min(MAX, Number(window.multiplayerPlayerLimit) || MAX) : 1;
+        const lim = inRoom() ? Math.max(on.length, Math.min(MAX, Number(window.multiplayerPlayerLimit) || MAX)) : Math.max(1, on.length);   // (🤖 con NPCs puede haber más)
         const head = el('div', 'pm-pl-head', tr('pm_players', 'Players') + ' · ' + on.length + '/' + lim + ' ' + tr('pm_online_now', 'online') + (withLast && off.length ? ' · ' + list.length + ' ' + tr('pm_total', 'total') : ''));
         box.appendChild(head);
         on.concat(withLast ? off : []).forEach(function (p) {
             const r = el('div', 'pm-pl-row' + (p.online ? '' : ' off'));
             const dot = el('span', 'pm-dot'); r.appendChild(dot);
-            const nm = el('span', 'pm-pl-name', String(p.name || 'Player')); r.appendChild(nm);
+            const npcV = p.npc && P() && P().npc && P().npc.hostView();      // 🤖 (solo el anfitrión sabe que es un NPC)
+            const nm = el('span', 'pm-pl-name', (npcV ? '🤖 ' : '') + String(p.name || 'Player')); r.appendChild(nm);
             if (p.host) r.appendChild(el('span', 'pm-tag', '👑'));
             if (p.me) r.appendChild(el('span', 'pm-tag pm-me', tr('pm_you', 'you')));
             if (!p.online) r.appendChild(el('span', 'pm-last', ago(p.last)));
             else if (p.editing) r.appendChild(el('span', 'pm-last', '✏️ ' + tr('pm_editing', 'editor')));
             r.appendChild(bars(p.ping || 0, p.online));
             // 🎒 el que lleva la partida puede ver y cambiar el inventario de los demás (scripts/mp-inv.js)
-            if (!p.me && p.uid && window.mbwMpInv && window.mbwMpInv.canUse()) r.appendChild(btn('🎒', 'pm-mini pm-inv', function () { window.mbwMpInv.open(p.uid, p.name); }));
+            if (!p.me && p.uid && window.mbwMpInv && (p.npc ? npcV && P().npc.canEdit() : window.mbwMpInv.canUse())) r.appendChild(btn('🎒', 'pm-mini pm-inv', function () { window.mbwMpInv.open(p.uid, p.name); }));
             // ⭐ y sus marcadores (aunque no esté conectado)
             const MK = window.mbwPlay && window.mbwPlay.marks;
-            if (!p.me && p.uid && MK && MK.canSeeOthers && MK.canSeeOthers()) { const mb = btn('⭐', 'pm-mini pm-mk', function () { MK.showOf(p.uid, p.name); }); mb.title = tr('mk_of_btn', 'See their markers'); r.appendChild(mb); }
+            if (!p.me && p.uid && !p.npc && MK && MK.canSeeOthers && MK.canSeeOthers()) { const mb = btn('⭐', 'pm-mini pm-mk', function () { MK.showOf(p.uid, p.name); }); mb.title = tr('mk_of_btn', 'See their markers'); r.appendChild(mb); }
             box.appendChild(r);
         });
         if (withLast && !off.length && !inRoom()) box.appendChild(el('div', 'pm-pl-note', tr('pm_solo_note', 'Playing on your own. In a multiplayer room, everyone who plays this world shows up here.')));
@@ -428,6 +429,21 @@
                 r.appendChild(b);
             } else r.appendChild(el('span', 'pm-mod-st' + (m.on ? ' on' : ''), m.on ? '✓ ' + tr('mods_installed', 'Installed') : tr('mods_off', 'Not installed')));
             box.appendChild(r);
+            // 🤖 (mod NPCs) cuántos y qué tan difíciles
+            if (m.id === 'npcs' && m.on && can && !MODJOB[m.id] && P().npc) {
+                const N = P().npc, c = N.cfg(), row = el('div', 'pm-mod-cfg');
+                const mk = function (label, opts, cur, fn) {
+                    const lb = el('label', 'pm-mod-cfg-l'); lb.appendChild(el('span', null, label));
+                    const se = document.createElement('select'); se.className = 'pm-sel';
+                    opts.forEach(function (o) { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (String(o[0]) === String(cur)) op.selected = true; se.appendChild(op); });
+                    se.addEventListener('change', function () { fn(se.value); });
+                    se.addEventListener('keydown', function (e) { e.stopPropagation(); });
+                    lb.appendChild(se); row.appendChild(lb);
+                };
+                mk(tr('npc_count', 'How many'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (v) { return [v, String(v)]; }), c.n, function (v) { N.setCfg({ n: Number(v) }); });
+                mk(tr('npc_diff', 'Difficulty'), [['easy', tr('diff_easy', 'Easy')], ['normal', tr('diff_normal', 'Normal')], ['hard', tr('diff_hard', 'Hard')]], c.diff, function (v) { N.setCfg({ diff: v }); });
+                box.appendChild(row);
+            }
         });
         return box;
     }
