@@ -8,7 +8,7 @@ const OUT = path.join(__dirname, '..', 'build');
 const SITE_OUT = path.join(OUT, 'site');
 const VENDOR_OUT = path.join(OUT, 'vendor');
 
-const SITE_ITEMS = ['index.html', 'style.css', 'main.js', 'chat-dm.css', 'favicon.ico', 'scripts', 'assets', 'dev-maps'];
+const SITE_ITEMS = ['index.html', 'style.css', 'main.js', 'chat-dm.css', 'favicon.ico', 'scripts', 'mods', 'assets', 'dev-maps'];
 
 function copy(src, dst) {
     const st = fs.statSync(src);
