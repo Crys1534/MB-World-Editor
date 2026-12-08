@@ -6208,6 +6208,7 @@
     // (main.js) los aldeanos esconden su nombre hasta que les pasas el mouse por encima
     window.mbwMobLabelHide = function (m) {
         if (!m || !window.mbwPlaying) return false;
+        if (isWither(m)) return true;                                    // 💀 (su nombre va en la barra de jefe)
         const on = (function () { try { return !!modTable().villagers; } catch (e) { return false; } })();
         if (!on) return false;
         const vil = isVill(m) || isZVill(m) || (m.type === 'spawnskin' && !m.mbweNPC && (String(m.skin) === VSKIN_BABY || Object.keys(VSKIN).some(function (k) { return String(m.skin) === VSKIN[k]; })));
