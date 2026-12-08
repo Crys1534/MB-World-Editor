@@ -4657,3 +4657,10 @@ body.pinv-open #inventory-modal .inv-search-container, body.pinv-open #inventory
 /* 💀 (mod Wither) su barra de jefe */
 #mbw-play-hud .ph-boss.wither .ph-boss-fill { background: linear-gradient(#c58bff, #6b2fb3); }
 #mbw-play-hud .ph-boss.wither.armor .ph-boss-bar { box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 10px 2px rgba(140,200,255,.85); }
+/* 💛 corazones dorados (absorción, manzanas doradas con el mod Annoying Orangen't) · 💀 corazones negros con el efecto Wither */
+#mbw-play-hud .ph-hearts i.gold { filter: sepia(1) saturate(5) hue-rotate(8deg) brightness(1.25) drop-shadow(0 0 1px rgba(0,0,0,.7)); }
+#mbw-play-hud .ph-hearts.withered i.f, #mbw-play-hud .ph-hearts.withered i.h u { filter: grayscale(1) brightness(.35) drop-shadow(0 0 1px rgba(255,255,255,.35)); }
+/* ✨ en la barra de abajo, lo encantado brilla (como en el inventario) */
+#mbw-play-hud .ph-slot.ench canvas { animation: phEnch 2.2s ease-in-out infinite; }
+@keyframes phEnch { 0%, 100% { filter: drop-shadow(0 0 1px rgba(190,110,255,.9)) brightness(1); } 50% { filter: drop-shadow(0 0 4px rgba(200,120,255,1)) brightness(1.25) saturate(1.3); } }
+body.mbw-no-glint #mbw-play-hud .ph-slot.ench canvas { animation: none; }

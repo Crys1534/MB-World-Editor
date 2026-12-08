@@ -205,8 +205,8 @@
         M.live = true; M.role = 'guest'; M.remotes = M.remotes || {};
         M.mobT = M.mobT || new Map(); M.known = M.known || new Map();
         hideBanner(); M.autoJoin = false;
-        send({ tipo: 'juego_live', on: 1, autor: myName(), peerId: myPeer() });
-        clearInterval(M.liveT); M.liveT = setInterval(function () { if (!M.live || !inMp()) { if (M.live) M.liveStop(true); return; } send({ tipo: 'juego_live', on: 1, autor: myName(), peerId: myPeer() }); }, 4000);
+        send(liveMsg());
+        clearInterval(M.liveT); M.liveT = setInterval(function () { if (!M.live || !inMp()) { if (M.live) M.liveStop(true); return; } send(liveMsg()); }, 4000);
         liveBar(true);
         if (typeof worldDirty !== 'undefined') worldDirty = true;
         return true;
@@ -218,6 +218,12 @@
         liveBar(false); M.remotes = {};
         if (!noPlay && inMp() && typeof window.mbwStartPlay === 'function') window.mbwStartPlay();
     };
+    // (✏ dónde está mirando Crystal: el centro de su pantalla, para que los NPCs que anden por ahí no se vayan)
+    function liveMsg() {
+        const d = { tipo: 'juego_live', on: 1, autor: myName(), peerId: myPeer() };
+        try { if (typeof camera !== 'undefined' && typeof canvas !== 'undefined' && tileSize > 0) { d.cx = Math.round((camera.x + canvas.width / tileSize / 2) * 10) / 10; d.cy = Math.round(-(camera.y + canvas.height / tileSize / 2) * 10) / 10; d.s = curScene(); } } catch (e) { /* nada */ }
+        return d;
+    }
     function liveBar(on) {
         let b = document.getElementById('mbw-live-bar');
         if (!on) { if (b) b.remove(); document.body.classList.remove('mbw-live-edit'); return; }
@@ -247,7 +253,7 @@
     function liveNotice(d) {
         if (d.peerId === myPeer()) return;
         const was = !!(M.liveBy && Date.now() - M.liveBy.t < 12000);
-        if (d.on) { M.liveBy = { name: String(d.autor || 'Crystal').slice(0, 40), t: Date.now() }; if (!was && M.on) sysSay('✏ ' + tr('live_on', '{name} is editing the world').replace('{name}', M.liveBy.name)); }
+        if (d.on) { M.liveBy = { name: String(d.autor || 'Crystal').slice(0, 40), t: Date.now(), x: Number(d.cx), y: Number(d.cy), s: Number(d.s) || 1 }; if (!was && M.on) sysSay('✏ ' + tr('live_on', '{name} is editing the world').replace('{name}', M.liveBy.name)); }
         else { if (was && M.on) sysSay('▶ ' + tr('live_off', '{name} stopped editing the world').replace('{name}', M.liveBy.name)); M.liveBy = null; }
         liveBadge();
     }
@@ -588,6 +594,7 @@
         if (t === 'juego_logros') { if (window.mbwAch) window.mbwAch.merge(d.t); return; }                                        // 🏆 la tabla entera (al entrar)
         if (t === 'juego_domar') { if (iMove(d) && mbwom.mobs && mbwom.mobs[d.id]) { mbwom.mobs[d.id].tamed = true; mbwom.mobs[d.id].tamedBy = 'player'; mbwom.mobs[d.id].target = null; } return; }
         if (t === 'juego_tiempo') { try { if (d.tim != null) mbwom.world.tim = Number(d.tim) || 0; } catch (e) { /* nada */ } return; }   // 🛏 alguien durmió: ya es de día
+        if (t === 'juego_golem') { if (sceneOk(d) && window.mbwPlay && window.mbwPlay.golem) window.mbwPlay.golem.net(d); return; }   // 🛡 (mod Villagers) un invitado reparó al gólem
         if (t === 'juego_vill') { if (sceneOk(d) && d.peerId !== myPeer() && window.mbwPlay && window.mbwPlay.villNet) window.mbwPlay.villNet(d); return; }   // 🧑‍🌾 (mod Villagers) tradeos y curas
         if (t === 'juego_cria') { if (iMove(d) && window.mbwPlay && window.mbwPlay.feedMob) window.mbwPlay.feedMob(String(d.id), String(d.it)); return; }   // 🐄 un invitado le dio de comer a un mob
         if (t === 'juego_ping') { if (M.role === 'host') sendTo(d.peerId, { tipo: 'juego_pong', t: d.t }); return; }

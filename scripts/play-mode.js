@@ -331,6 +331,8 @@
     window.mbwPlay.mine = function (x, y) { mineBlock(x, y); };   // (pruebas)
     window.mbwPlay.placeAt = function (x, y) { return placeBlock({ x: x + .5, y: y + .5 }); };   // (lo usan las pruebas)
     window.mbwPlay.dropStuck = function (i) { const d = S.drops[i]; return d ? dropStuck(d) : null; };
+    const BURNS_DROPS = { la: 1, ad: 1 };
+    function dropBurns(d) { const x = Math.floor(d.x); return !!(BURNS_DROPS[fg(x, Math.floor(-d.y))] || BURNS_DROPS[fg(x, Math.floor(-d.y + .3))]); }
     function tickDrops() {
         const w = W();
         const srv = isServer(), now = Date.now();
@@ -349,6 +351,15 @@
             if (!collision(nx - .15, ny - .25, .3, 0, .1, true, true)) d.x = nx; else d.vx = 0;
             if (collision(d.x - .15, ny, .3, 0, .1, true, true)) { d.vy = 0; } else d.y = ny;
             if ((!srv && d.age > 300 * FPS) || d.y > 10) { S.drops.splice(i, 1); continue; }   // (fuera de un servidor: 5 minutos, como el juego)
+            // 🔥 en la lava o el ácido se queman (como en Minecraft). En una partida lo decide quien la lleva
+            if (d.age % 3 === 0 && !(S.mp && d.nid && mpFollow()) && dropBurns(d)) {
+                const bx = d.x, by = -d.y;
+                for (let k = 0; k < 6; k++) addPart({ x: bx + (Math.random() - .5) * .4, y: by + Math.random() * .3, vx: (Math.random() - .5) * .03, vy: .03 + Math.random() * .03, life: 18, size: .09, col: k % 2 ? 'rgba(60,60,60,.8)' : '#ff9a1f', glow: k % 2 === 0 });
+                sndAt('sizzle', bx, -by, { vol: .5 });
+                S.drops.splice(i, 1);
+                if (S.mp && d.nid) mpSend({ tipo: 'juego_tomado', nid: d.nid, n: 0 });
+                continue;
+            }
             if (d.age > (d.pd != null ? d.pd : PICKUP_DELAY) && !(w.dead > 0) && w.gamemode != 3 && Math.abs(d.x - w.worldX) < 1.5 && Math.abs(d.y - (w.worldY - 1)) < 1.5) {
                 // 🎮 invitado: se lo pide al anfitrión (si dos lo tocan a la vez, se lo lleva el primero)
                 if (S.mp && d.nid && mpFollow()) { if (!d.pend || S.tick - d.pend > 75) { d.pend = S.tick; mpSend({ tipo: 'juego_toma', nid: d.nid }); } continue; }
@@ -646,6 +657,11 @@
             }
             a *= Math.max(0, d);
         }
+        if (a > 0 && c !== 'void') { const rl = effLv('resistance'); if (rl) a *= Math.max(0, 1 - .2 * rl); }   // 🛡 Resistencia: −20 % por nivel
+        if (a > 0 && w.mbweAbs > 0) {                                     // 💛 primero se gastan los corazones dorados
+            const t = Math.min(w.mbweAbs, Math.ceil(a)); w.mbweAbs -= t; a = Math.ceil(a) - t; hud.dirty = true;
+            if (a <= 0) { S.p.hurt = 10; snd(Math.random() < .5 ? 'ouch1' : 'ouch2', { vary: .3 }); return; }
+        }
         if (a !== 0) { w.health -= Math.ceil(a); if (a > 0) { S.p.hurt = 10; buzz(Math.min(120, 35 + 10 * Math.ceil(a))); snd(Math.random() < .5 ? 'ouch1' : 'ouch2', { vary: .3 }); } hud.dirty = true; }
     }
     const key2 = (n) => !!S.keys[n];
@@ -922,6 +938,7 @@
     function addEffect(type, duration, level) {
         const w = W(); if (!w.effects || typeof w.effects !== 'object') w.effects = {};
         w.effects[type] = { duration: duration, level: level || 1, potency: 1 };
+        if (type === 'absorption') { w.mbweAbs = 4 * (level || 1); hud.dirty = true; }   // 💛 corazones dorados de más (se gastan primero)
         // vida al instante (pociones de curación / daño): como Game.manageEffects "heartsexponential", perLevel 2 / −3
         if (type === 'instanthealth' || type === 'instantdamage') {
             const per = type === 'instanthealth' ? 2 : -3, amt = per * 2 * Math.pow(2, Math.min(15, Math.max(0, (level || 1) - 1)));
@@ -935,7 +952,7 @@
     window.mbwPlay.effect = effLv;
     // 🧪 el dibujo de cada efecto (assets/UI)
     const EFFECT_ICONS = { speed: 1987, slowness: 1989, poison: 1991, regeneration: 1993, strength: 1995, weakness: 1997, fireresistance: 1999, waterbreathing: 2001, jumpboost: 2003, invisibility: 2005, nightvision: 2007 };
-    const EFFECT_NAMES = { speed: 'Speed', slowness: 'Slowness', jumpboost: 'Jump Boost', fireresistance: 'Fire Resistance', waterbreathing: 'Water Breathing', nightvision: 'Night Vision', invisibility: 'Invisibility', strength: 'Strength', weakness: 'Weakness', poison: 'Poison', regeneration: 'Regeneration', hunger: 'Hunger', wither: 'Wither' };
+    const EFFECT_NAMES = { speed: 'Speed', slowness: 'Slowness', jumpboost: 'Jump Boost', fireresistance: 'Fire Resistance', waterbreathing: 'Water Breathing', nightvision: 'Night Vision', invisibility: 'Invisibility', strength: 'Strength', weakness: 'Weakness', poison: 'Poison', regeneration: 'Regeneration', hunger: 'Hunger', wither: 'Wither', absorption: 'Absorption', resistance: 'Resistance' };
     // 🧪 tomar una poción (Game.useItem con "potion"): sus efectos y queda la botella vacía
     function potionOf(it) { const ex = it && it[3] && typeof it[3] === 'object' ? it[3] : {}; return { type: String(ex.type || 'empty'), splash: String(ex.category || '').toLowerCase() === 'splash', custom: Array.isArray(ex.effects) ? ex.effects : null }; }
     function potionEffects(po) {
@@ -971,7 +988,9 @@
         hud.dirty = true;
     }
     function tickEffects() {
-        const w = W(), E = w.effects; if (!E || typeof E !== 'object') return;
+        const w = W(), E = w.effects;
+        if (w.mbweAbs > 0 && !(E && E.absorption && E.absorption.duration > 0)) { w.mbweAbs = 0; hud.dirty = true; }   // 💛 se acabó la absorción
+        if (!E || typeof E !== 'object') return;
         Object.keys(E).forEach(function (k) {
             const e = E[k]; if (!e || typeof e !== 'object') { delete E[k]; return; }
             if (S.tick % FPS === 0) { if (!(e.duration > 0)) { delete E[k]; return; } e.duration--; }
@@ -987,6 +1006,10 @@
     function intervals() {
         const w = W(), P = S.p, t = S.tick;
         if (!(w.dead > 0)) tickEffects();
+        // 🎨→⛏ al pasar de creativo a supervivencia (o aventura): vida y hambre completas
+        const gmNow = Number(w.gamemode) || 0;
+        if (S.lastGm === 1 && (gmNow === 0 || gmNow === 2) && !(w.dead > 0)) { w.health = 20; w.food = 1000; w.mbweThirst = 1000; hud.dirty = true; }
+        S.lastGm = gmNow;
         if (t % (300 * FPS / 25 | 0) === 0) { if (w.food / 100 < 1 && w.health > 5 && w.difficulty !== 'peaceful') ouch(1, 1, 'hunger'); }
         const dry = thirstOn() && thirstVal() < 100;                    // 🥤 (mod Thirst) muerto de sed: no se cura solo
         if (t % (156 * FPS / 25 | 0) === (45 * FPS / 25 | 0)) { w.food -= 3; if (w.food / 100 >= 6 && w.food / 100 <= 9 && !dry) w.health += 1; hud.dirty = true; }
@@ -1163,12 +1186,14 @@
         if (isRemoteId(id)) return plBounds(id);
         const m = mbwom.mobs[id]; if (!m) return null;
         if (isWither(m)) return { l: m.x - .85, r: m.x + .85, t: m.y - 3.4, b: m.y };   // 💀 (grandote)
+        if (isGolem(m)) return { l: m.x - .7, r: m.x + .7, t: m.y - 3.8, b: m.y };     // 🛡 (el doble de alto)
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
         return { l: m.x + cb.x * k, r: m.x + (cb.x + cb.w) * k, t: m.y + cb.y * k, b: m.y + (cb.y + cb.h) * k };
     }
     function cbounds(m) {
+        if (isGolem(m)) return { left: -.6, right: .6, top: -3.7, bottom: 0, width: 1.2, height: 3.7 };   // 🛡
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
@@ -1260,7 +1285,7 @@
         }
         return false;
     }
-    function maxHealth(m) { if (isWither(m)) return WTH_HP; const a = D.mobs[m.type] || {}; if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) return Math.pow(2, m.size) * (a.health || 4) / 2; return a.health || 10; }
+    function maxHealth(m) { if (isWither(m)) return WTH_HP; if (isGolem(m)) return GOLEM_HP; const a = D.mobs[m.type] || {}; if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) return Math.pow(2, m.size) * (a.health || 4) / 2; return a.health || 10; }
     // ✨ partículas: un mob lastimado (unas chispitas rojas) y comiendo (migajas del color de la comida)
     function hurtParts(id, m, amount) {
         if (OPTS.particles === 'none') return;
@@ -1287,7 +1312,9 @@
     }
     function hurtMob(id, amount, cause, by) {
         const m = mbwom.mobs[id]; if (!m || m.dead > 0) return;
-        if (isWither(m) && !witherCanHurt(m, cause, by, id)) return;     // 💀 (apareciendo, sus propias calaveras, fuego, flechas con armadura)
+        if (isWither(m) && !witherCanHurt(m, cause, by, id)) return;
+        if (isGolem(m) && (cause === 'fall' || cause === 'water' || cause === 'cactus')) return;   // 🛡 (no le hace nada caer ni ahogarse)
+        if (villOn() && by) golemHurtHook(id, m, by);                    // 🛡 le pegaron a él o a un aldeano: se enoja     // 💀 (apareciendo, sus propias calaveras, fuego, flechas con armadura)
         if (isNpc(m) && isPl(by)) tmpOf(id).npcHitBy = { who: by, at: Date.now() };   // 🤖 le pegó un jugador: se defiende
         if (by === PLAYER_ID && cause === 'attack') amount = Math.max(.5, amount + 3 * effLv('strength') - 4 * effLv('weakness'));   // (pociones de fuerza / debilidad)
         const a = D.mobs[m.type] || {};
@@ -1315,6 +1342,7 @@
     function killMob(id, m) {
         const a = D.mobs[m.type] || {};
         if (isNpc(m)) npcDied(id, m);                                   // 🤖 suelta todo y vuelve después
+        if (isGolem(m) && !mpFollow()) golemLoot(m);                    // 🛡 hierro y amapolas
         if (isVill(m) && villOn() && m.lastDamageID && mbwom.mobs[m.lastDamageID] && mbwom.mobs[m.lastDamageID].type === 'zombie') zvMake(m);   // 🧟‍♂️ (mod Villagers)
         const d = tmpOf(id);
         m.dead = 1;
@@ -1816,6 +1844,7 @@
         } else c.hitCooldown--;
         if (!d.far || (S.tick + (d.salt || (d.salt = 1 + (Math.random() * 3 | 0)))) % 4 === 0) calcTarget(id, c, a, d);   // ⚡ lejos (más de 24 bloques): piensa 1 de cada 4 pasos
         if (isNpc(c)) { if (npcOn()) npcMobHook(id, c, d); }               // 🤖 (mod NPCs) a dónde va
+        else if (isGolem(c)) { if (villOn()) golemHook(id, c, d); }      // 🛡 (mod Villagers) el gólem de hierro
         else if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
         if (a.teleports && Math.random() < (a.teleportRandomChance || 0)) teleportMob(c);
         const K = d.keys, fr = d.isFrightened, hops = a.hops == 1;
@@ -1928,7 +1957,7 @@
             else c.speedX *= migDamp(.7);
             if (bd(fg(f, g + 1), 'climbable') == 1) c.speedY *= migDamp(.6);
             if (a.float == 1) { const mx = migSpeed(a.floatMaxSpeed != null ? a.floatMaxSpeed : 3); c.speedY = Math.max(-mx, Math.min(mx, c.speedY)); }
-            let ws = (isNpc(c) ? 2.1 : a.walkSpeed) || 1;                // (🤖 los NPCs caminan como un jugador)
+            let ws = (isNpc(c) ? 2.1 : isGolem(c) ? (d.gtg ? 1.25 : .8) : a.walkSpeed) || 1;   // (🛡 el gólem camina despacio)                // (🤖 los NPCs caminan como un jugador)
             if (c.type === 'slime' || c.type === 'magmacube') ws = .6 * (c.size || 1) + .3;
             let mv = ws;
             if (fr) mv += ws * ((a.sprintMultiplier || 1) - 1);
@@ -2444,6 +2473,7 @@
             hurtMob(mid, Math.max(1, hs + b | 0), 'attack', PLAYER_ID);
             damageTool();
         }
+        if (isGolem(m)) return;                                          // 🛡 (el gólem de hierro no sale volando)
         const sprint = (S.p.leftSprinting !== 0 || S.p.rightSprinting !== 0);
         m.speedX = (Number(m.speedX) || 0) + (m.x > w.worldX ? 1 : -1) * (7 + (sprint ? 15 : 0) + kb);
         const cb = cbounds(m);
@@ -2469,13 +2499,16 @@
                 const fd = bd(selType(), 'food');
                 // 🔊 al terminar: "drink" para lo que se bebe, si no uno de los 4 "eat"
                 if (bd(selType(), 'drink') != null || selType() === 'potion') snd('drink' + ((Math.random() * 2 | 0) + 1)); else snd('eat' + ((Math.random() * 4 | 0) + 1));
-                const ate = selType();
-                if (fd && fd.hunger != null) w.food = Math.min(1000, w.food + fd.hunger);
+                const ate = selType(), GA = goldenFx(selItem());
                 thirstAdd(THIRST_OF[ate] || 0);                              // 🥤 (mod Thirst)
                 ach(25);
-                if (fd && fd.health != null) w.health = Math.min(20, w.health + fd.health);
-                // efectos (como el juego: la manzana dorada regenera, la carne cruda da hambre, la papa venenosa envenena...)
-                if (fd && fd.effects) Object.keys(fd.effects).forEach(function (k) { const e = fd.effects[k]; if (e.chance == null || Math.random() < 1 / e.chance) addEffect(k, e.duration == null ? 10 : e.duration, 1); });
+                if (GA) { w.food = Math.min(1000, w.food + GA.food); GA.fx.forEach(function (e) { addEffect(e[0], e[1], e[2]); }); }   // 🍎 (mod Annoying Orangen't)
+                else {
+                    if (fd && fd.hunger != null) w.food = Math.min(1000, w.food + fd.hunger);
+                    if (fd && fd.health != null) w.health = Math.min(20, w.health + fd.health);
+                    // efectos (como el juego: la manzana dorada regenera, la carne cruda da hambre, la papa venenosa envenena...)
+                    if (fd && fd.effects) Object.keys(fd.effects).forEach(function (k) { const e = fd.effects[k]; if (e.chance == null || Math.random() < 1 / e.chance) addEffect(k, e.duration == null ? 10 : e.duration, 1); });
+                }
                 reduceSelected(1); S.useTimer = -1; hud.dirty = true;
                 // las sopas y el helado dejan el plato; los jugos, la botella vacía (Game.useUpItem)
                 if (w.gamemode != 1) {
@@ -2508,7 +2541,7 @@
             if (SHOT[selType()]) { startDraw(rightFresh); S.mine = null; return; }      // 🏹 arco, ❄ bola de nieve, shuriken de hueso, lanza
             if (S.placeDelay >= 6 && bpBuildTry(mw)) { S.placeDelay = 0; S.swing = 15; S.mine = null; return; }   // 🏗 (mod Build This) construir el plano
             S.rightFresh = rightFresh;
-            if (S.placeDelay >= 6 && placeBlock(mw)) { S.placeDelay = 0; S.swing = 15; if (S.zoneAt !== S.tick) ach(1); const px2 = Math.floor(mw.x), py2 = Math.floor(mw.y); golemCheck(px2, py2); witherCheck(px2, py2); if (CROPS[fg(px2, py2)] && !cropStage(px2, py2)) setCrop(px2, py2, 1); }
+            if (S.placeDelay >= 6 && placeBlock(mw)) { S.placeDelay = 0; S.swing = 15; if (S.zoneAt !== S.tick) ach(1); const px2 = Math.floor(mw.x), py2 = Math.floor(mw.y); golemCheck(px2, py2); witherCheck(px2, py2); ironGolemCheck(px2, py2); if (CROPS[fg(px2, py2)] && !cropStage(px2, py2)) setCrop(px2, py2, 1); }
             S.rightFresh = false;
             S.mine = null;
             return;
@@ -2988,7 +3021,7 @@
                 info('Summoned ' + q + ' ' + t0 + (q === 1 ? '' : 's') + '.'); return;
             }
             case 'kill': w.dead = 1; info('O_O'); return;
-            case 'heal': w.health = 20; hud.dirty = true; info('Health restored.'); return;
+            case 'heal': w.health = 20; w.food = 1000; w.mbweThirst = 1000; hud.dirty = true; info('Health and hunger restored.'); return;   // (❤ y 🍗 completas)
             case 'gamemode': {
                 const v = d[1]; const g = (v === 'survival' || v === 's' || v === '0') ? 0 : (v === 'creative' || v === 'c' || v === '1') ? 1 : (v === 'adventure' || v === 'a' || v === '2') ? 2 : (v === 'spectator' || v === 'sp' || v === '3') ? 3 : -1;
                 if (g < 0) { say('[INFO] gamemode survival|creative|adventure|spectator'); return; }
@@ -3285,7 +3318,7 @@
     const ENCH_WORDS = 'wind earth mind time energy evolve twist rise spark sense focus ether war shadow freeze zanz notch jeb ghostid jawn igp mcman dekdev adee weasel'.split(' ');
     const ENCH_BOOK_TYPES = ['Caps', 'Shirts', 'Pants', 'Shoes', 'Swords', 'Axes', 'Pickaxes', 'Shovels', 'Shears', 'FishingRods', 'Bows'];
     function enchTypeOf(id) { if (id === 'book') return 'Random'; return (D.enchItems || {})[id] || null; }
-    function hasEnch(it) { const ex = it && it[3]; return !!(ex && typeof ex === 'object' && Object.keys(ex).some(function (k) { return ex[k] === 'enchant'; })); }
+    function hasEnch(it) { const ex = it && it[3]; return !!(ex && typeof ex === 'object' && (isEgap(it) || Object.keys(ex).some(function (k) { return ex[k] === 'enchant'; }))); }
     function enchantable(it) { if (!it || isEmpty(it)) return false; if (it[0] === 'potion') return true; return !!enchTypeOf(it[0]) && !hasEnch(it); }
     function bookshelvesNear(x, y) { let n = 0; for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 2; dy++) if (fg(x + dx, y + dy) === 'books') n++; return Math.min(15, n); }
     function enchArrange(books, potion) {
@@ -3431,10 +3464,10 @@
     function nightAlpha() {
         if (!S.playing || (mbwom.currentScene || 1) !== 1) return 0;
         const t = Number(W().tim) || 0;
-        const N = 0.62;
+        const N = 0.88;                                                 // (🌙 noches mucho más oscuras: casi no se ve sin antorchas)
         let a = t < 42 ? 0 : t < 52 ? N * (t - 42) / 10 : t < 92 ? N : N * (100 - t) / 8;
-        a += (Number(W().raining) || 0) * 0.08;
-        return Math.max(0, Math.min(.75, a));
+        a += (Number(W().raining) || 0) * 0.06;
+        return Math.max(0, Math.min(.92, a));
     }
     window.mbwPlay.nightAlpha = nightAlpha;
     window.mbwPlay.dayFrac = function () { return gameRule('dodaylightcycle') === false ? 0 : (S.tick % DAY_TICKS) / DAY_TICKS; };   // ☀️ (lo que va de la hora actual: main.js mueve el sol)
@@ -3854,6 +3887,7 @@
     function useOnMob(mw) {
         const mid = mobUnderMouse(mw); if (!mid) return false;
         const m = mbwom.mobs[mid], id = selType(), w = W();
+        if (villOn() && isGolem(m)) return golemUse(mid, m, id);         // 🛡 (mod Villagers) un lingote de hierro lo repara
         if (villOn() && villUse(mid, m, id)) return true;              // 🧑‍🌾 (mod Villagers) tradear / curar al aldeano zombie
         if (id === 'bk' && m.type === 'cow' && !(Number(m.babyTimer) > 0)) {          // 🥛 ordeñar
             if (w.gamemode != 1) { const it = selItem(); if (it[1] > 1) { it[1]--; const left = addToInventory('mbk', 1, 0, {}); if (left > 0) addDrop('mbk', w.worldX, w.worldY - 1, 1); } else inv()[selIndex()] = ['mbk', 1, 0, {}]; }
@@ -4235,6 +4269,182 @@
         return !!id;
     }
 
+    // ================================================================== 🛡 IRON GOLEM (mod Villagers)
+    //  Como el gólem de hierro de Minecraft (skin 20651, el doble de grande):
+    //  · 🏗 Se arma con una T de 4 bloques de hierro y una calabaza (o calabaza con luz) arriba (la calabaza es lo último que pones).
+    //    Uno hecho por un jugador NUNCA ataca a los jugadores.
+    //  · 🏘 Las aldeas lo tienen solas: donde hay 3 o más aldeanos juntos y ningún gólem cerca, aparece uno (cada tanto).
+    //  · ⚔ Ataca a los mobs hostiles que andan cerca (zombis, esqueletos, arañas, slimes... nunca a los creepers): 7 a 21 de daño
+    //    y los avienta hacia arriba. Al jugador que le pega a él o a un aldeano lo persigue un rato (si es de la aldea).
+    //  · 🌹 A veces le ofrece una amapola a un aldeano. Camina despacio, no lo empujan, no le hace nada caer ni el agua.
+    //  · 🔧 Con 100 de vida; se le ven grietas cuando está lastimado. Clic derecho con un lingote de hierro: +25 de vida.
+    //  · Al morir suelta de 3 a 5 lingotes de hierro y hasta 2 amapolas. Nunca desaparece solo.
+    //  Datos: el mob { type: 'spawnskin', skin: '20651', mbweGolem: { pc: 1 si lo hizo un jugador, hx: dónde vive } }
+    const GOLEM_SKIN = '20651', GOLEM_HP = 100;
+    const isGolem = (m) => !!(m && m.type === 'spawnskin' && m.mbweGolem && typeof m.mbweGolem === 'object');
+    const GOLEM_PREY = { zombie: 1, skeleton: 1, spider: 1, slime: 1, magmacube: 1, blaze: 1, nethereye: 1 };
+    function golemSpawn(x, y, pc) {
+        const id = spawnMob('spawnskin', x, y, { skin: GOLEM_SKIN, aggro: 'passive', mbweGolem: { pc: pc ? 1 : 0, hx: x } });
+        const m = mbwom.mobs[id]; if (m) m.health = GOLEM_HP;
+        for (let i = 0; i < 14; i++) addPart({ x: x + (Math.random() - .5) * 1.4, y: -y + Math.random() * 3.6, vy: .02, life: 25, size: .12, col: Math.random() < .5 ? '#d8d8d8' : '#9a9a9a' });
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return id;
+    }
+    // 🏗 ¿se armó la T de hierro con la calabaza arriba? (se llama al poner un bloque)
+    function ironGolemCheck(x, y) {
+        const t = fg(x, y);
+        if (!villOn() || (t !== 'pk' && t !== 'jl')) return false;
+        const ok = fg(x - 1, y - 1) === 'ib' && fg(x, y - 1) === 'ib' && fg(x + 1, y - 1) === 'ib' && fg(x, y - 2) === 'ib' && !solidAt(x - 1, y - 2) && !solidAt(x + 1, y - 2);
+        if (!ok) return false;
+        [[x, y], [x - 1, y - 1], [x, y - 1], [x + 1, y - 1], [x, y - 2]].forEach(function (q) { setBlock(q[0], q[1], null); });
+        golemSpawn(x + .5, -(y - 2), true);
+        sndAt('anvil', x + .5, -(y - 1), { vol: .4 });
+        return true;
+    }
+    // 🏘 las aldeas: 3+ aldeanos juntos (en 16 bloques) y ningún gólem en 32 → a veces aparece uno junto a ellos
+    function golemVillageTick(force) {
+        if (mpFollow()) return null;
+        const V = [], G = [];
+        for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (!m || m.dead > 0) continue; if (isVill(m)) V.push(m); else if (isGolem(m)) G.push(m); }
+        if (V.length < 3) return null;
+        for (let i = 0; i < V.length; i++) {
+            const v = V[i];
+            const near = V.filter(function (q) { return Math.abs(q.x - v.x) < 16 && Math.abs(q.y - v.y) < 8; }).length;
+            if (near < 3) continue;
+            const g = G.filter(function (q) { return Math.abs(q.x - v.x) < 32 && Math.abs(q.y - v.y) < 16; }).length;
+            if (g >= 1 + Math.floor(near / 10) || (!force && Math.random() > .35)) continue;   // (uno por cada 10 aldeanos)
+            for (let k = 0; k < 14; k++) {
+                const x = Math.floor(v.x + (Math.random() - .5) * 16), top = colTop(x);
+                if (Math.abs(top - (-v.y)) > 4 || !standable(x, top)) continue;
+                let room = true; for (let h = 0; h < 4; h++) if (solidAt(x, top + h)) room = false;
+                if (!room || bd(fg(x, top - 1), 'liquid') == 1) continue;
+                return golemSpawn(x + .5, -top, false);
+            }
+        }
+        return null;
+    }
+    // (el que le pega a él o a un aldeano: lo persigue un rato si es un gólem de la aldea)
+    function golemHurtHook(id, m, by) {
+        if (isGolem(m) && !isPl(by) && mbwom.mobs[by] && mbwom.mobs[by].type !== 'creeper' && !isGolem(mbwom.mobs[by]) && !isVill(mbwom.mobs[by])) tmpOf(id).gtg = by;   // (un mob le pegó: se defiende)
+        if (!isPl(by) || !(isGolem(m) || isVill(m))) return;
+        for (const k in mbwom.mobs) {
+            const g = mbwom.mobs[k]; if (!isGolem(g) || g.mbweGolem.pc || g.dead > 0) continue;
+            if (k !== id && (Math.abs(g.x - m.x) > 32 || Math.abs(g.y - m.y) > 16)) continue;
+            const d = tmpOf(k); d.gAng = d.gAng || {}; d.gAng[by] = Date.now() + 30000;
+        }
+    }
+    function golemPos(t) { if (isPl(t)) return plPos(t); const m = mbwom.mobs[t]; return m && !(m.dead > 0) ? { x: Number(m.x), y: Number(m.y) } : null; }
+    function golemThink(id, c, d) {
+        const G = c.mbweGolem, now = Date.now();
+        // 🎯 a quién: el que lo hizo enojar (jugador), o el mob hostil más cercano (16 bloques)
+        let tg = d.gtg && golemPos(d.gtg) ? d.gtg : null;
+        if (tg && isPl(tg) && (G.pc || !(d.gAng && d.gAng[tg] > now) || !npcCanHit(tg))) tg = null;
+        if (tg && !isPl(tg) && (!mbwom.mobs[tg] || mbwom.mobs[tg].dead > 0)) tg = null;
+        if (!tg && !G.pc && d.gAng) { for (const p in d.gAng) { if (d.gAng[p] > now && npcCanHit(p)) { const pp = plPos(p); if (pp && Math.abs(pp.x - c.x) < 24 && Math.abs(pp.y - c.y) < 10) { tg = p; break; } } } }
+        if (!tg) {
+            let best = 16;
+            for (const k in mbwom.mobs) {
+                const q = mbwom.mobs[k]; if (!q || q.dead > 0 || !(GOLEM_PREY[q.type] || isZVill(q))) continue;
+                const dd = Math.hypot(q.x - c.x, (q.y - c.y) * 1.5); if (dd < best) { best = dd; tg = k; }
+            }
+        }
+        d.gtg = tg;
+        // 🌹 a veces le ofrece una amapola a un aldeano que tenga cerca
+        if (!tg && !(d.gpop > now) && Math.random() < 1 / 40) {
+            for (const k in mbwom.mobs) { const v = mbwom.mobs[k]; if (isVill(v) && Math.abs(v.x - c.x) < 4 && Math.abs(v.y - c.y) < 2) { d.gpop = now + 8000; d.gpopTo = k; break; } }
+        }
+        c.handItems = (!tg && d.gpop > now) ? [['fw2', 1, 0, {}], null] : [];
+        // 🚶 a dónde: tras su objetivo; si no, cerca de los aldeanos (o de donde vive)
+        if (tg) { const p = golemPos(tg); d.gGo = { x: p.x, y: p.y, max: 30, min: .3 }; return; }
+        if (d.gpop > now && d.gpopTo && mbwom.mobs[d.gpopTo]) { const v = mbwom.mobs[d.gpopTo]; c.direction = v.x > c.x ? 1 : 0; d.gGo = null; return; }
+        if (!d.gWander || now > d.gWander.until) {
+            let cx = Number(G.hx) || c.x, n = 0, sx = 0;
+            for (const k in mbwom.mobs) { const v = mbwom.mobs[k]; if (isVill(v) && Math.abs(v.x - c.x) < 32 && Math.abs(v.y - c.y) < 12) { sx += v.x; n++; } }
+            if (n) cx = sx / n;
+            d.gWander = Math.random() < .45 ? { x: null, until: now + npcRand(4000, 9000) } : { x: cx + (Math.random() - .5) * 16, until: now + npcRand(6000, 12000) };
+        }
+        d.gGo = d.gWander.x != null ? { x: d.gWander.x, y: c.y, max: 40, min: 1 } : null;
+    }
+    function golemHook(id, c, d) {
+        if (mpFollow()) return;
+        if ((S.tick + (d.salt | 0) * 3) % 10 === 0 || d.gGo === undefined) golemThink(id, c, d);
+        d.isFrightened = false; c.aggro = 'passive'; c.target = null;
+        const g = d.gGo;
+        if (g) { d.following = true; d.followPoint.x = g.x; d.followPoint.y = g.y; d.followMax = g.max; d.followMin = g.min; }
+        else { d.following = false; d.keys.left = d.keys.right = false; }
+        if (d.gSwing > 0) d.gSwing--;
+        // ⚔ el golpe (1 por segundo): mucho daño y para arriba
+        if (!d.gtg || (d.gAtk | 0) > S.tick) return;
+        const tg = d.gtg, me = mobBounds(id), tb = isPl(tg) ? plBounds(tg) : mobBounds(tg);
+        if (!me || !tb) return;
+        const near = Math.min(Math.abs(tb.l - me.r), Math.abs(me.l - tb.r)) < .9 || intersects(me, tb);
+        if (!near || tb.b < me.t - .2 || tb.t > me.b + .2) return;
+        d.gAtk = S.tick + FPS; d.gSwing = 12;
+        c.direction = (tb.l + tb.r) / 2 > c.x ? 1 : 0;
+        const diff = W().difficulty, base = 7 + Math.random() * 14;
+        sndAt('anvil', c.x, c.y, { vol: .25 });
+        if (tg === PLAYER_ID) {
+            const w = W(), k = diff === 'easy' ? .63 : diff === 'hard' ? 1.5 : diff === 'peaceful' ? 0 : 1;
+            if (k > 0) { S.hitBy = { m: 'spawnskin', t: Date.now(), nm: tr('mob_irongolem', 'Iron Golem') }; ouch(1, Math.round(base * k), 'attack'); w.ySpeed = migSpeed(12); }
+        } else if (isRemoteId(tg)) hitRemote(tg, Math.round(base), 'attack', tr('mob_irongolem', 'Iron Golem'));
+        else {
+            const q = mbwom.mobs[tg]; hurtMob(tg, Math.round(base), 'attack', id);
+            if (q && !(q.dead > 0)) { q.speedY = (Number(q.speedY) || 0) + migSpeed(12); q.y -= .3; }
+        }
+    }
+    function golemUse(mid, m, id) {                                      // 🔧 lingote de hierro: +25
+        if (id !== 'ii') return false;
+        if (!(m.health < GOLEM_HP)) return true;
+        if (W().gamemode != 1) reduceSelected(1);
+        if (mpFollow()) mpSend({ tipo: 'juego_golem', op: 'fix', id: mid, s: mbwom.currentScene || 1 });
+        else m.health = Math.min(GOLEM_HP, (Number(m.health) || 0) + 25);
+        sndAt('anvil', m.x, m.y, { vol: .5 });
+        for (let i = 0; i < 6; i++) addPart({ x: m.x + (Math.random() - .5), y: -m.y + 1 + Math.random() * 2.5, vy: .02, life: 20, size: .1, col: '#e6e6e6', glow: true });
+        return true;
+    }
+    function golemNet(d) {                                               // 🎮 (anfitrión) un invitado lo reparó
+        if (!d || d.op !== 'fix' || mpFollow()) return;
+        const m = mbwom.mobs[d.id]; if (isGolem(m)) m.health = Math.min(GOLEM_HP, (Number(m.health) || 0) + 25);
+    }
+    function golemLoot(m) {
+        const n = 3 + (Math.random() * 3 | 0), p = Math.random() * 3 | 0;
+        for (let i = 0; i < n; i++) addDrop('ii', m.x + (Math.random() - .5), m.y - 1, 1, 0, {});
+        for (let i = 0; i < p; i++) addDrop('fw2', m.x + (Math.random() - .5), m.y - 1, 1, 0, {});
+    }
+    // 🖌 jugando: animado (camina, levanta los brazos al pegar), el doble de grande y con grietas cuando está lastimado
+    function drawGolems(c2) {
+        const frank = window.mbwPlay && window.mbwPlay.frank;
+        const ts = tileSize, pw = ts * 16 / 11 * 2, ph = ts * 4;
+        for (const id in mbwom.mobs) {
+            const m = mbwom.mobs[id]; if (!isGolem(m)) continue;
+            const sx = (Number(m.x) - camera.x) * ts, sy = canvas.height - (-Number(m.y) - camera.y) * ts;
+            if (sx < -pw * 2 || sx > canvas.width + pw * 2 || sy < -ph || sy > canvas.height + ph * 2) continue;
+            const d = tmpOf(id), last = d.animX === undefined ? m.x : d.animX; d.animX = m.x;
+            d.walkDist = (d.walkDist || 0) + Math.abs(m.x - last);
+            let a = 'idle';
+            if (m.dead > 0 || d.hurt > 0) a = 'hurt'; else if (d.gSwing > 0) a = 'mine'; else if (Math.abs(m.x - last) > .002) a = 'walk';
+            const L = FR[a]; const fi = a === 'walk' ? L[Math.floor(d.walkDist / .55) % L.length] : a === 'mine' ? L[Math.floor(S.tick / 4) % L.length] : L[0];
+            const sheet = skinSheet(m.skin) || frank; if (!sheet || !(sheet.naturalWidth || sheet.width)) continue;
+            c2.save(); c2.imageSmoothingEnabled = false; c2.translate(sx, sy);
+            if (m.dead > 0) { c2.globalAlpha = Math.max(0, 1 - m.dead / 40); c2.rotate(Math.min(1.4, m.dead / 12) * (m.direction === 1 ? -1 : 1)); }
+            if (m.direction === 1) c2.scale(-1, 1);
+            const nf = Math.max(1, Math.floor((sheet.naturalWidth || sheet.width) / 16)), ff = fi < nf ? fi : 0;
+            if (window.mbwPlay.frameOf) c2.drawImage(window.mbwPlay.frameOf(sheet, ff), 0, 0, 16, 22, -pw / 2, -ph, pw, ph); else c2.drawImage(sheet, ff * 16, 0, 16, 22, -pw / 2, -ph, pw, ph);
+            const h = Array.isArray(m.handItems) && m.handItems[0];
+            if (h && h[0] && window.mbwPlay.drawHeld) { try { window.mbwPlay.drawHeld(c2, h[0], fi, pw, ph); } catch (e) { /* nada */ } }
+            // grietas (como el juego: con menos de 3/4, 1/2 y 1/4 de vida)
+            const hp = Number(m.health) / GOLEM_HP, lv = hp < .25 ? 3 : hp < .5 ? 2 : hp < .75 ? 1 : 0;
+            if (lv) {
+                c2.strokeStyle = 'rgba(40,40,40,.75)'; c2.lineWidth = Math.max(1, ts / 12);
+                const CR = [[[-.2, -.8, .05, -.7, -.05, -.62], [.25, -.5, .1, -.42]], [[-.3, -.35, -.1, -.3, -.15, -.2], [.2, -.75, .3, -.66]], [[.05, -.25, .25, -.18], [-.25, -.6, -.15, -.52, -.3, -.45]]];
+                for (let k = 0; k < lv; k++) CR[k].forEach(function (seg) { c2.beginPath(); c2.moveTo(seg[0] * pw, seg[1] * ph); for (let j = 2; j < seg.length; j += 2) c2.lineTo(seg[j] * pw, seg[j + 1] * ph); c2.stroke(); });
+            }
+            if (d.hurt > 0) { c2.globalCompositeOperation = 'source-atop'; c2.fillStyle = 'rgba(255,0,0,0.35)'; c2.fillRect(-pw / 2, -ph, pw, ph); }
+            c2.restore();
+        }
+    }
+    window.mbwPlay.golem = { is: isGolem, check: ironGolemCheck, spawn: golemSpawn, village: golemVillageTick, net: golemNet, think: function (id) { const m = mbwom.mobs[id]; if (isGolem(m)) golemThink(id, m, tmpOf(id)); return tmpOf(id).gtg; }, hp: GOLEM_HP };
+
     // ================================================================== 💀 WITHER (mod)
     //  Como el Wither de Minecraft: una T de 4 arenas de almas con 3 cabezas de mob arriba (la última que pones es la que lo
     //  invoca). También se vuelve Wither una spawnskin 17652 (por ejemplo desde el Mob Browser).
@@ -4416,7 +4626,7 @@
         { id: 'treecap', icon: ['IronAxe'], name: ['mod_treecap', 'Tree Capitator'], desc: ['mod_treecap_d', 'Break one log and the whole trunk of the tree falls by itself, from the bottom up.'] },
         { id: 'privchest', icon: ['chest'], name: ['mod_privchest', 'Privated Chest'], desc: ['mod_privchest_d', 'Protect chests, furnaces, crafting tables and more with a sign: only you can open them.'] },
         { id: 'myzone', icon: ['b'], name: ['mod_myzone', 'My Zone'], desc: ['mod_myzone_d', 'A shop to buy protection blocks with XP levels (5x5, 10x10, 20x20). Nobody else can break or place blocks in your zone.'] },
-        { id: 'orange', icon: ['or'], name: ['mod_orange', 'Annoying Orangen\'t'], desc: ['mod_orange_d', 'Your health and hunger bars show exactly how much the food in your hand restores.'] },
+        { id: 'orange', icon: ['or'], name: ['mod_orange', 'Annoying Orangen\'t'], desc: ['mod_orange_d', 'Your health and hunger bars show exactly how much the food in your hand restores. Golden apples work like in Minecraft, and you can craft the Enchanted Golden Apple (8 gold blocks + 1 apple).'] },
         { id: 'swim', icon: ['fi'], name: ['mod_swim', 'Let\'s Swimm'], desc: ['mod_swim_d', 'Swim lying face down and faster in the water. Your air runs out twice as fast.'] },
         { id: 'morefuel', icon: ['cl'], name: ['mod_morefuel', 'More Fuel'], desc: ['mod_morefuel_d', 'Everything made only of wood, sticks or bamboo burns in the furnace.'] },
         { id: 'dmgnum', icon: ['IronSword'], name: ['mod_dmgnum', 'Damage Numbers'], desc: ['mod_dmgnum_d', 'Every hit shows a floating number with the damage it did, over mobs and players.'] },
@@ -4429,7 +4639,7 @@
         { id: 'npcs', icon: ['DiamondSword'], name: ['mod_npcs', 'NPCs'], desc: ['mod_npcs_d', 'Fake players that make the server feel alive: random names, skins, armor and items. They show up near online players, walk around, pick up items and come back after dying. They eat, chop, mine, use chests and furnaces, and earn achievements. Only the host can open their inventory.'] },
         { id: 'doublejump', icon: ['feather'], name: ['mod_doublejump', 'Double Jump'], desc: ['mod_doublejump_d', 'Jump again in the air: press jump a second time while you are jumping or falling. One extra jump each time before you land.'] },
         { id: 'shop', icon: ['gi'], name: ['mod_shop', 'Shop'], desc: ['mod_shop_d', 'Players put items from their inventory on sale and the price is another item: a trade! What buyers pay waits for the seller to collect it.'] },
-        { id: 'villagers', icon: ['topaz'], name: ['mod_villagers', 'Villagers'], desc: ['mod_villagers_d', 'Villagers that get a job from a nearby job block and trade with you for topaz. They level up, have babies if there are beds, and zombies can infect them.'] },
+        { id: 'villagers', icon: ['topaz'], name: ['mod_villagers', 'Villagers'], desc: ['mod_villagers_d', 'Villagers that get a job from a nearby job block and trade with you for topaz. They level up, have babies if there are beds, and zombies can infect them. Iron Golems protect the villages (or build one: 4 iron blocks in a T and a pumpkin).'] },
         { id: 'wither', icon: ['ssd'], name: ['mod_wither', 'Wither'], desc: ['mod_wither_d', 'The Wither boss from Minecraft. Build a T of 4 soul sand and put 3 mob heads on top: it charges up, explodes and flies after everything that is not undead, shooting wither skulls. Below half health it gets armor (arrows bounce off). Drops an Ender Gem and lots of experience.'] }
     ];
     const MOD_IDS = {}; MODS.forEach(function (m) { MOD_IDS[m.id] = 1; });
@@ -4539,9 +4749,28 @@
     // ------------------------------------------------------------------ 🍊 Annoying Orangen't: cuánto llena la comida que traes en la mano
     function foodPreview() {
         if (!modOn('orange')) return null;
+        if (goldenFx(selItem())) return { f: 4, h: 0 };                 // (🍎 manzanas doradas como Minecraft: 4 de hambre)
         const fd = bd(selType(), 'food'); if (!fd) return null;
         return { f: (Number(fd.hunger) || 0) / 50, h: Number(fd.health) || 0 };
     }
+    // 🍎✨ (mod Annoying Orangen't) las manzanas doradas como en Minecraft:
+    //   · Golden Apple: 4 de hambre, Regeneración II 5 s y Absorción I 2 min (2 corazones dorados de más).
+    //   · Enchanted Golden Apple (8 bloques de oro + 1 manzana, brilla): Regeneración II 20 s, Absorción IV 2 min (8 corazones
+    //     dorados), Resistencia I 5 min (−20 % de daño) y Resistencia al fuego 5 min.
+    //   Es una golden apple con extras.type = "enchanted" (así en Mine Blocks sigue siendo una manzana dorada normal).
+    const isEgap = (it) => !!(it && it[0] === 'gap' && it[3] && it[3].type === 'enchanted');
+    window.mbwIsEgap = function (id, ex) { return id === 'gap' && !!ex && typeof ex === 'object' && ex.type === 'enchanted'; };
+    function goldenFx(it) {
+        if (!modOn('orange') || !it || it[0] !== 'gap') return null;
+        return isEgap(it) ? { food: 200, fx: [['regeneration', 20, 2], ['absorption', 120, 4], ['resistance', 300, 1], ['fireresistance', 300, 1]] }
+            : { food: 200, fx: [['regeneration', 5, 2], ['absorption', 120, 1]] };
+    }
+    // (la receta: solo con el mod puesto — scripts/play-craft.js se salta las recetas de mods apagados)
+    (function () {
+        const R = window.MB_RECIPES; if (!Array.isArray(R) || R.some(function (r) { return r && r.mbweId === 'egap'; })) return;
+        const i = []; for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) i.push({ x: x, y: y, ty: x === 1 && y === 1 ? 'ap' : 'gb' });
+        R.push({ t: 'absolute', o: ['gap', 1, 0, { type: 'enchanted' }], i: i, mod: 'orange', mbweId: 'egap' });
+    })();
 
     // ------------------------------------------------------------------ 🛡 My Zone
     //  Tienda (botón 🛡 arriba a la derecha): bloques de protección de 5x5, 10x10 y 20x20 por 1, 2 y 3 niveles de experiencia.
@@ -5664,19 +5893,24 @@
         if (S.tick % (FPS * 5) === 13) npcRoomCount();                 // (la lista de servidores: si cambió)
         if (!npcOn() || mpFollow() || S.tick % (FPS * 2) !== 11) return;
         const cfg = npcCfg(), R = npcRoster(), sc = mbwom.currentScene || 1, now = Date.now();
-        let keys = Object.keys(R);
+        // (ahora llevo yo la partida: los NPCs que ya andan por aquí se quedan con su nombre, no salen otros nuevos en su lugar)
+        for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (isNpc(m) && !R[m.mbweNPC.id] && m.mbweNPC.n && !(m.dead > 0)) npcAdopt(m); }
+        let keys = Object.keys(R).sort(function (a, b) { return (npcMobOf(b) ? 1 : 0) - (npcMobOf(a) ? 1 : 0); });   // (si sobran, se van primero los que no están)
         while (keys.length < cfg.n) { const k = 'npc' + npcRand(100000, 999999); if (!R[k]) { R[k] = npcNew(); keys.push(k); } }
         if (keys.length > cfg.n) {                                          // (bajaron cuántos: se van los que sobran)
             keys.slice(cfg.n).forEach(function (k) { const mid = npcMobOf(k); if (mid) npcDespawn(mid, mbwom.mobs[mid], R[k]); delete R[k]; });
             keys = keys.slice(0, cfg.n);
         }
-        const P = npcReal();
+        const P = npcReal(), PL = P.slice();
+        // ✏ Crystal editando en vivo: donde está mirando también cuenta (los NPCs de por ahí no se van)
+        const LB = window.mbwMpPlay && window.mbwMpPlay.liveBy;
+        if (LB && now - LB.t < 15000 && isFinite(LB.x) && isFinite(LB.y) && (LB.s || 1) === sc) PL.push({ id: 'live', x: LB.x, y: LB.y });
         keys.forEach(function (k) {
             const E = R[k]; if (!E) return;
             const mid = npcMobOf(k);
             if (mid) {
                 const m = mbwom.mobs[mid];
-                const near = P.some(function (p) { return Math.abs(p.x - m.x) < 90 && Math.abs(p.y - m.y) < 60; });
+                const near = PL.some(function (p) { return Math.abs(p.x - m.x) < 90 && Math.abs(p.y - m.y) < 60; });
                 E.far = near ? 0 : (E.far | 0) + 2;
                 if (E.far >= 60 && !(m.dead > 0)) npcDespawn(mid, m, E);
                 return;
@@ -5687,12 +5921,19 @@
             if (Math.random() < .5) npcSpawn(k, E, npcPick(P));           // (no todos a la vez)
         });
     }
+    // (un NPC que anda por aquí pero no está en mi lista: lo anoto con lo que trae puesto y en la mano)
+    function npcAdopt(m) {
+        const k = npcKit();
+        if (Array.isArray(m.armor)) m.armor.forEach(function (a, i) { if (i < 4) k.armors[i] = a && a[0] ? [a[0], a[2] || 0, a[3] || {}] : ['air', 0, {}]; });
+        const h = Array.isArray(m.handItems) && m.handItems[0]; if (h && h[0]) k.inv[0] = [h[0], 1, h[2] || 0, h[3] || {}];
+        return (npcRoster()[m.mbweNPC.id] = { n: String(m.mbweNPC.n), sk: String(m.skin || npcSkin()), inv: k.inv, armors: k.armors, sel: 0, fd: Number(m.mbweNPC.fd) || 20, on: 1, s: mbwom.currentScene || 1, back: 0, kills: 0, deaths: 0, born: Date.now(), hp: Number(m.health) || 20 });
+    }
     // 🧠 cada segundo, cada uno: recoger, comer, a dónde ir
     function npcThink(id, m) {
         let R = npcRoster()[m.mbweNPC.id];
         if (!R) {                                                          // (ahora llevo yo la partida y no lo tenía: lo anoto)
             if (!m.mbweNPC.n) { delete mbwom.mobs[id]; S.tmp.delete(id); return; }
-            const k = npcKit(); R = npcRoster()[m.mbweNPC.id] = { n: String(m.mbweNPC.n), sk: String(m.skin || npcSkin()), inv: k.inv, armors: k.armors, sel: 0, fd: 20, on: 1, s: mbwom.currentScene || 1, back: 0, kills: 0, deaths: 0, born: Date.now() };
+            R = npcAdopt(m);
         }
         const d = tmpOf(id), now = Date.now();
         // (la skin no existe: otra)
@@ -5717,6 +5958,7 @@
             } else if (dd < gd2 && Math.abs(dy) < 4) { gd2 = dd; goDrop = q; }
         }
         npcEquip(R, !!d.eat); npcSync(m);
+        if (d.dig) m.handItems = d.dig.tool ? [[d.dig.tool, 1, 0, {}], null] : [null, null];   // (⛏ picando: sigue con la herramienta correcta en la mano)
         R.hp = m.health;
         if (d.eat) { d.npcGo = null; return; }                            // 🍗 comiendo: quieto, como un jugador
         npcBackThink(id, m, d, R);                                         // ↩ /back (al morir)
@@ -5869,7 +6111,9 @@
         const t = fg(x, y), tool = npcTool(R, t), n = npcDigTime(t, tool);
         if (n < 0) return false;
         d.dig = { x: x, y: y, t: t, left: n, tool: tool };
+        // (🛠 la herramienta que va con ese bloque: pico para piedra, pala para tierra, hacha para madera; si no tiene, con la mano)
         if (tool) { const i = R.inv.findIndex(function (q) { return !isEmpty(q) && q[0] === tool; }); m.handItems = [[tool, 1, 0, {}], null]; d.digSlot = i; }
+        else { m.handItems = [null, null]; d.digSlot = -1; }
         return true;
     }
     function npcBreak(R, x, y, tool) {                                   // (como si lo picara un jugador: suelta lo suyo)
@@ -6190,7 +6434,7 @@
         craft: function (key) { const R = npcRoster()[key]; if (R) npcCraft(R); return R; },
         roomCount: npcRoomCount, name: npcName, kit: npcKit
     };
-    window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && isNpc(m)); };   // (main.js: jugando no se dibujan como mobs)
+    window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && (isNpc(m) || isGolem(m))); };   // (main.js: jugando no se dibujan como mobs: 🤖 NPCs y 🛡 gólems)
     // 🍎 clic derecho sobre un aldeano / un aldeano zombie
     function villUse(mid, m, id) {
         if (isVill(m)) return vWinOpen(mid);
@@ -6208,7 +6452,7 @@
     // (main.js) los aldeanos esconden su nombre hasta que les pasas el mouse por encima
     window.mbwMobLabelHide = function (m) {
         if (!m || !window.mbwPlaying) return false;
-        if (isWither(m)) return true;                                    // 💀 (su nombre va en la barra de jefe)
+        if (isWither(m) || isGolem(m)) return true;                      // 💀 (su nombre va en la barra de jefe) · 🛡 (sin nombre, como en el juego)
         const on = (function () { try { return !!modTable().villagers; } catch (e) { return false; } })();
         if (!on) return false;
         const vil = isVill(m) || isZVill(m) || (m.type === 'spawnskin' && !m.mbweNPC && (String(m.skin) === VSKIN_BABY || Object.keys(VSKIN).some(function (k) { return String(m.skin) === VSKIN[k]; })));
@@ -6227,6 +6471,7 @@
     // (main.js) el aldeano bebé se ve más chico; el aldeano zombie, con la skin de aldeano en verde
     const ZVIMG = {};
     window.mbwVillDraw = function (m) {
+        if (isGolem(m)) return { scale: 2 };                             // 🛡 el doble de grande
         if (isWither(m)) { const W0 = m.mbweWither; return { scale: 1.75 * (W0.ph !== 1 ? .92 + .08 * Math.sin((W0.sp | 0) / 4) : 1) }; }   // 💀 grandote (apareciendo, palpita)
         if (isVill(m) && m.mbweVillager.bb > Date.now()) return { scale: .6 };
         if (isZVill(m)) {
@@ -6930,6 +7175,7 @@
         if (S.tick % 10 === 0) tickAmbience();
         if (S.tick % 10 === 5) tickSpawners();
         if (S.tick % (FPS * 2) === 23) tickAnimals();                     // 🐷 animales cerca de los jugadores y los NPCs
+        if (S.tick % (FPS * 10) === 37 && villOn()) golemVillageTick();   // 🛡 las aldeas con 3+ aldeanos tienen su gólem
         if (S.tick % 4 === 2) tickRedstone();
         if (S.tick % 3 === 1) tickPlateLook();
         if (S.tick % 5 === 3) tickLeaves();
@@ -7551,6 +7797,7 @@
         const ex = (it && it[3] && typeof it[3] === 'object') ? it[3] : {};
         if (typeof ex.nameChange === 'string' && ex.nameChange.trim()) return ex.nameChange;
         const id = String(it[0]);
+        if (isEgap(it)) return tr('item_egap', 'Enchanted Golden Apple');   // 🍎✨
         if (!NAMES.__built) {
             const I = (window.MB_GAME && window.MB_GAME.identifiers) || {};
             Object.keys(I).forEach(function (k) { const v = I[k]; if (Array.isArray(v) && v[0] != null && !(v[0] in NAMES)) NAMES[v[0]] = v[1] || k; });
@@ -8191,8 +8438,11 @@
             if (surv) {
                 const hp = Math.max(0, w.health | 0), hp2 = pv && pv.h ? Math.min(20, hp + pv.h) : hp;
                 for (let i = 0; i < 10; i++) h += icon2(hp >= (i + 1) * 2 ? 'f' : hp === i * 2 + 1 ? 'h' : 'e', st3(hp2, i));
+                const ab = Math.max(0, Number(w.mbweAbs) | 0);                // 💛 (absorción) corazones dorados de más
+                for (let i = 0; i < Math.ceil(ab / 2); i++) h += '<i class="' + (ab >= (i + 1) * 2 ? 'f' : 'h') + ' gold"><u></u></i>';
             }
-            this.el.querySelector('.ph-hearts').innerHTML = h;
+            const hEl = this.el.querySelector('.ph-hearts'); hEl.innerHTML = h;
+            hEl.classList.toggle('withered', surv && effLv('wither') > 0);     // 💀 (efecto Wither: corazones negros)
             // 🛡 barra de armadura arriba de los corazones (solo si traes algo que protege), como en Minecraft
             let am = '';
             if (surv && ap > 0) for (let i = 0; i < 10; i++) am += icon(ap >= (i + 1) * 2 ? 'f' : ap === i * 2 + 1 ? 'h' : 'e');
@@ -8225,6 +8475,7 @@
                     c.getContext('2d').drawImage(iconFor(String(it[0]), it[3] || {}), 0, 0);
                     if (window.mbwDrawDurBar && Number(it[2]) > 0) window.mbwDrawDurBar(c.getContext('2d'), 16, it[2], String(it[0]));   // 🔧 cuánto le queda a la herramienta
                     s.appendChild(c);
+                    if (hasEnch(it)) s.classList.add('ench');                     // ✨ (encantado / manzana dorada encantada: brilla)
                     if (it[1] > 1) { const n = document.createElement('b'); n.textContent = it[1]; s.appendChild(n); }
                     s.title = String(it[0]);
                 }
@@ -8258,7 +8509,7 @@
         tp: ['[~]x [~]y | @player | dimension overworld|nether|end', 'Teleport'], spectate: ['@player', 'Follow another player'], give: ['item [amount] [damage]', 'Give an item'], clear: ['[inventory | item [max]]', 'Remove ALL dropped items in the world (inventory: empty yours)'],
         setblock: ['block [~]x [~]y [replace|keep|destroy]', 'Place a block'], fill: ['block [~]x [~]y width height', 'Fill an area'],
         clone: ['[~]x1 [~]y1 width height [~]xDest [~]yDest [move]', 'Copy an area'], summon: ['mob [quantity] [~]x [~]y', 'Spawn a mob'],
-        kill: ['', 'Die'], heal: ['', 'Full health'], gamemode: ['survival|creative|adventure|spectator', 'Change game mode'],
+        kill: ['', 'Die'], heal: ['', 'Full health and hunger'], gamemode: ['survival|creative|adventure|spectator', 'Change game mode'],
         gamerule: ['rule true|false', 'Change a game rule'], home: ['[set]', 'Go to (or set) the spawn point'], explode: ['size [~]x [~]y', 'Explosion'],
         say: ['message', 'Write in the chat'], time: ['get|set <t|day|night>', 'Time of day'], weather: ['get|set <clear|rain|thunder>', 'Weather'],
         difficulty: ['peaceful|easy|normal|hard', 'Difficulty'], xp: ['[add] value[L]', 'Experience (L = levels)'], help: ['', 'List of commands'], cls: ['', 'Clear the chat'], back: ['', 'Go back to where you died'],
@@ -9166,6 +9417,7 @@
             if (S.playing) {
                 if (S.mp && window.mbwMpPlay) { try { window.mbwMpPlay.draw(); } catch (e) { /* nada */ } }   // 🎮 los otros jugadores (debajo del mío)
                 try { drawNpcs(window.ctx || ctx); } catch (e) { /* nada */ }   // 🤖 los NPCs, como jugadores
+                try { drawGolems(window.ctx || ctx); } catch (e) { /* nada */ }   // 🛡 los gólems de hierro (animados, el doble de grandes)
                 if (!drawFrank()) o.apply(this, arguments);
                 drawExtras();
                 return;
@@ -9238,6 +9490,7 @@
             hitMob: function (id, dmg, kx, ky, by, loot) {
                 const m = mbwom.mobs[id]; if (!S.playing || !m || m.dead > 0) return;
                 hurtMob(id, Math.max(0, Number(dmg) || 0), 'attack', by);
+                if (isGolem(m)) return;                                      // 🛡
                 m.speedX = (Number(m.speedX) || 0) + (Number(kx) || 0);
                 const cb = cbounds(m);
                 if (ky && collision(m.x + .7 * cb.left, m.y + 1, .7 * cb.width, 0, 4, false)) { m.speedY = (Number(m.speedY) || 0) + Number(ky); m.y -= 1 / 3; }

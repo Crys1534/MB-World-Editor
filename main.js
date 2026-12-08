@@ -503,7 +503,7 @@ function paintWorldBackground(tctx, tw, th) {
     // 🌙 jugando, de noche el cielo pasa de celeste a negro (como el juego)
     let sky = "#7385B9";
     if (window.mbwPlaying && window.mbwPlay && typeof window.mbwPlay.nightAlpha === 'function') {
-        const k = Math.max(0, Math.min(1, window.mbwPlay.nightAlpha() / .62));
+        const k = Math.max(0, Math.min(1, window.mbwPlay.nightAlpha() / .88));
         if (k > 0) sky = 'rgb(' + Math.round(0x73 * (1 - k)) + ',' + Math.round(0x85 * (1 - k)) + ',' + Math.round(0xB9 * (1 - k)) + ')';
     }
     tctx.fillStyle = sky;
@@ -1059,7 +1059,8 @@ function mobDyeRgb(type) {
     return m ? [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)] : null;
 }
 
-function mobArmorIsEnchanted(extras) {
+function mobArmorIsEnchanted(extras, id) {
+    if (id && window.mbwIsEgap && window.mbwIsEgap(id, extras)) return true;   // 🍎✨
     return !!extras && typeof extras === 'object' && Object.keys(extras).some(k => extras[k] === 'enchant');
 }
 

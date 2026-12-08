@@ -353,7 +353,7 @@
  function decorate(div, it, noHint) {
   if (!it) return;
   const ex = it.extras || {};
-  const glow = it.id === 'potion' || it.id === 'ebook' || Object.keys(ex).some((k) => ex[k] === 'enchant');
+  const glow = it.id === 'potion' || it.id === 'ebook' || (window.mbwIsEgap && window.mbwIsEgap(it.id, ex)) || Object.keys(ex).some((k) => ex[k] === 'enchant');
   div.classList.add(glow ? 'enchanted-slot' : 'pinv-tip');
   div.dataset.enchantTooltip = tooltipHtml(it, !noHint);
  }
@@ -1133,6 +1133,7 @@
   const R = window.MB_RECIPES || [], seen = {}, out = [];
   R.forEach((rc, n) => {
    if (!BOOK_TYPES[rc.t] || !recipeCells(rc, st.craft ? st.craft.size : 3)) return;
+   if (rc.mod && !(window.mbwPlay && window.mbwPlay.mods && window.mbwPlay.mods.on(rc.mod))) return;   // 🧩 (receta de un mod apagado)
    const o = rc.o, k = o[0] + '|' + JSON.stringify(o[3] || {});
    if (seen[k]) return; seen[k] = 1;
    out.push({ n: n, id: o[0], qty: o[1], extras: o[3] || {} });

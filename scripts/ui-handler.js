@@ -678,6 +678,7 @@ function populateInventory() {
         const baseBg = (inGroup && !isHead) ? '#6E7A86' : '#8B8B8B';   // (los de dentro del acordeón, un poco azulados)
         item.title = window.mbwItemLabel(blockType);   // 🏷 (el nombre, no el código)
         item.dataset.search = mbwItemSearchText(blockType);   // la búsqueda usa el nombre ("golden carrot") y también el código ("gcarrot")
+        if (blockType === 'gap_enchanted') { item.classList.add('enchanted-slot'); item.dataset.enchantTooltip = '<strong>' + window.mbwItemLabel(blockType) + '</strong>'; item.title = ''; }   // 🍎✨ (brilla, como en Minecraft)
         
         item.onclick = () => {
             // Con el Creador de objetos abierto, el objeto va a la "mesa de encantamiento" en vez de pegarse al cursor
@@ -770,6 +771,7 @@ function mbwItemNameOf(code) {
 window.mbwItemNameOf = mbwItemNameOf;
 window.mbwItemLabel = function (code, extras) {
     code = String(code == null ? '' : code);
+    if (code === 'gap_enchanted' || (code === 'gap' && extras && typeof extras === 'object' && extras.type === 'enchanted')) return (typeof window.tmsg === 'function' ? window.tmsg('item_egap', 'Enchanted Golden Apple') : 'Enchanted Golden Apple') || 'Enchanted Golden Apple';   // 🍎✨
     const n = mbwItemNameOf(code);
     let name = n || code.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
     if (!n) return name;

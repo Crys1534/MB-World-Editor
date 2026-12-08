@@ -113,7 +113,7 @@ window.inventoryCategories = {
         icon: 'bread',
         items: [
             // comida lista
-            'ap', 'or', 'lemon', 'gap', 'capple', 'crml', 'carrot', 'gcarrot', 'potato', 'ppotato', 'bpotato', 'beet', 'mels', 'gmels', 'wheat', 'bread', 'cookie', 'ccane',
+            'ap', 'or', 'lemon', 'gap', 'gap_enchanted', 'capple', 'crml', 'carrot', 'gcarrot', 'potato', 'ppotato', 'bpotato', 'beet', 'mels', 'gmels', 'wheat', 'bread', 'cookie', 'ccane',
             'pkp', 'sugar', 'icec', 'ccb',
             'egg', 'fireegg', 'cegg',
             'pork', 'cpork', 'bacon', 'cbacon', 'beef', 'cbeef', 'chicken', 'cchicken', 'nugget',

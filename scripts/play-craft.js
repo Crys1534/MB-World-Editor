@@ -50,8 +50,10 @@
             return used.every(Boolean);
         };
         const out = (o, extra, dmg) => [o[0], o[1], dmg != null ? dmg : (o[2] || 0), extra != null ? extra : clone(o[3] || {})];
+        const modOn = (id) => { try { return !!(window.mbwPlay && window.mbwPlay.mods && window.mbwPlay.mods.on(id)); } catch (e) { return false; } };
         for (let r = 0; r < R.length; r++) {
             const rc = R[r], t = rc.t;
+            if (rc.mod && !modOn(rc.mod)) continue;                       // 🧩 (receta de un mod que no está puesto)
             if (t === 'absolute' || t === 'relative') {
                 let ok = true; const usedIdx = [];
                 for (let k = 0; k < rc.i.length; k++) {

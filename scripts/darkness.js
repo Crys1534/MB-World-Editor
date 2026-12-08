@@ -92,11 +92,18 @@
     };
 
     // Qué tan oscuro es la fila Y (0 = nada, 1 = negro), sin contar luces
+    //  🎮 En el Modo Jugar es MUCHO más oscuro (casi negro en lo más hondo): sin antorchas casi no se ve, como en el juego.
+    //     Se respeta "Darkness opacity": 86 % en el editor → 97 % jugando (lo que falta para llegar a negro se reduce a la quinta parte).
+    D.PLAY_K = 0.8;
+    function maxNow() { return window.mbwPlaying && D.MAX > 0 ? D.MAX + (1 - D.MAX) * D.PLAY_K : D.MAX; }
+    function minNow() { return window.mbwPlaying && D.MAX > 0 ? maxNow() * 0.35 : D.MIN; }
+    D.maxNow = maxNow;
     D.darkAt = function (y) {
-        if (y >= D.SPACE) return D.MAX * Math.min(1, (y - D.SPACE + 1) / (D.SPACE_FULL - D.SPACE + 1));   // espacio: más oscuro entre más arriba
+        const MX = maxNow(), MN = minNow();
+        if (y >= D.SPACE) return MX * Math.min(1, (y - D.SPACE + 1) / (D.SPACE_FULL - D.SPACE + 1));   // espacio: más oscuro entre más arriba
         if (y > D.TOP) return 0;
-        if (y <= D.BOTTOM) return D.MAX;
-        return D.MIN + (D.MAX - D.MIN) * (D.TOP - y) / (D.TOP - D.BOTTOM);
+        if (y <= D.BOTTOM) return MX;
+        return MN + (MX - MN) * (D.TOP - y) / (D.TOP - D.BOTTOM);
     };
 
     function scene() { return (typeof mbwom !== 'undefined' && mbwom.currentScene) ? mbwom.currentScene : 1; }
@@ -290,7 +297,7 @@
                     else A[k] = A[k] * (1 - s);
                     if (def.color && !far && LQ !== 'low') {
                         if (!G) G = new Float32Array(w * h * 3);
-                        const wgt = s * def.glow * (0.3 + 0.7 * (D.MAX > 0 ? base[k] / D.MAX : 0));
+                        const wgt = s * def.glow * (0.3 + 0.7 * (D.MAX > 0 ? Math.min(1, base[k] / maxNow()) : 0));
                         G[k * 3] += def.color[0] * wgt; G[k * 3 + 1] += def.color[1] * wgt; G[k * 3 + 2] += def.color[2] * wgt;
                     }
                 }
