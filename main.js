@@ -1115,7 +1115,7 @@ function drawMobArmorOverlay(c, mob, x, y, w, h, lift) {
             const tc = getTintedMobArmor(p.id, rgb, img);
             if (tc) { src = tc; sx = 0; sy = 0; tag = p.id + '|' + rgb.join(','); }
         }
-        const ly = (lift && /(Cap|Shirt)$/.test(p.id)) ? y - lift * h / f.h : y;   // (🪖 casco y peto un pixel más arriba)
+        const ly = lift === 'all' ? y - h / f.h : (lift && /(Cap|Shirt)$/.test(p.id)) ? y - lift * h / f.h : y;   // (🪖 casco y peto un pixel más arriba; saltando, toda la armadura)
         c.drawImage(src, sx, sy, sw, sh, x, ly, w, h);
         if (mobArmorIsEnchanted(p.extras) && mbwPlayOpt('glint') !== false) {   // (✨ se apaga en Pausa > Opciones > Rendimiento)
             const phase = Math.floor(Date.now() / MOB_GLINT_MS) % MOB_GLINT_STEPS;
@@ -1247,7 +1247,7 @@ function drawMobs() {
             }
             
             // ✨ FIX: Verificamos si los nombres están ocultos antes de dibujarlos
-            if (!window.hideMobNames) {
+            if (!window.hideMobNames && !(window.mbwMobLabelHide && window.mbwMobLabelHide(mob))) {   // (🧑‍🌾 aldeanos: solo con el mouse encima)
                 ctx.fillStyle = "#FFFFFF";
                 ctx.font = "bold 12px Arial";
                 ctx.textAlign = "center";

@@ -798,7 +798,7 @@
             if (r.ar && !r.iv && typeof drawMobArmorOverlay === 'function') {
                 try {
                     const mob = { armor: r.ar.map(function (q) { if (!q) return ['air', 0, 0, {}]; const ex = {}; if (q[1] != null) { ex.type = q[1]; ex.color = q[1]; } return { id: q[0], extras: ex }; }) };
-                    drawMobArmorOverlay(c2, mob, -pw / 2, -ph, pw, ph, (fi >= 1 && fi <= 3) ? 1 : 0);
+                    drawMobArmorOverlay(c2, mob, -pw / 2, -ph, pw, ph, fi === 8 ? 'all' : (fi >= 1 && fi <= 3) ? 1 : 0);
                 } catch (e) { /* nada */ }
             }
             if (!r.iv && r.it && window.mbwPlay && window.mbwPlay.drawHeld) { try { window.mbwPlay.drawHeld(c2, r.it, fi, pw, ph); } catch (e) { /* nada */ } }   // 🪓 lo que trae en la mano

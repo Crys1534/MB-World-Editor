@@ -114,15 +114,23 @@
 
     // 🎮 los otros jugadores de la partida (Modo Jugar en multijugador): cada uno también lleva su aura de luz
     function remoteTiles() {
-        const M = window.mbwMpPlay;
-        if (!window.mbwPlaying || !M || !M.on || !M.remotes) return [];
-        const out = [], now = Date.now(), sc = scene();
-        Object.keys(M.remotes).forEach(function (k) {
+        if (!window.mbwPlaying) return [];
+        const M = window.mbwMpPlay, out = [], now = Date.now(), sc = scene();
+        if (M && M.on && M.remotes) Object.keys(M.remotes).forEach(function (k) {
             const r = M.remotes[k];
             if (!r || r.s !== sc || r.d || now - r.t > 3500) return;
             const x = Number(r.tx), y = -Number(r.ty);
             if (isFinite(x) && isFinite(y)) out.push({ x: x, y: y + 1 });
         });
+        // 🤖 (mod NPCs) también llevan su aura de luz, como cualquier jugador
+        try {
+            const P = window.mbwPlay && window.mbwPlay.npc, L = mbwom.mobs || {};
+            if (P && P.isNpc) for (const id in L) {
+                const m = L[id]; if (!P.isNpc(m) || m.dead > 0) continue;
+                const x = Number(m.x), y = -Number(m.y);
+                if (isFinite(x) && isFinite(y)) out.push({ x: x, y: y + 1 });
+            }
+        } catch (e) { /* nada */ }
         return out;
     }
     D.remoteTiles = remoteTiles;

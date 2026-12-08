@@ -4088,7 +4088,7 @@ body.mp-compact .srv-desc { font-size: 14px; }
 
 /* 🎯 la casilla elegida de la barra: mucho más notoria (borde blanco grueso, brillo y un poco más grande) */
 #mbw-play-hud .ph-slot { transition: transform .08s; }
-#mbw-play-hud .ph-slot.sel { border: 3px solid #fff; box-shadow: 0 0 0 2px #000, 0 0 12px 3px rgba(255,255,255,.8); background: rgba(255,255,255,.22); transform: scale(1.14); z-index: 2; }
+#mbw-play-hud .ph-slot.sel { border: 3px solid #fff; box-shadow: 0 0 0 2px #000; transform: scale(1.14); z-index: 2; }
 /* 💬 / 🧰 a los lados de la barra (como Mine Blocks): medio transparentes; al pasar el mouse, completos */
 #mbw-play-hud .ph-side { position: absolute; bottom: 10px; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: #8b8b8b; border: 2px solid #373737; box-shadow: inset 2px 2px 0 #c6c6c6, inset -2px -2px 0 #555; border-radius: 3px; opacity: .5; cursor: pointer; transition: opacity .12s; pointer-events: auto; }
 #mbw-play-hud .ph-side:hover, #mbw-play-hud .ph-side:active { opacity: 1; }
@@ -4643,3 +4643,17 @@ body.mbw-mob-browse #inventory-modal { z-index: 9870 !important; }
 .pm-mod-cfg { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: -2px 0 8px 46px; padding: 6px 10px; background: rgba(0,0,0,.18); border-radius: 6px; }
 .pm-mod-cfg-l { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 14px; }
 .pm-mod-cfg-l .pm-sel { flex: 0 0 auto; width: auto; }
+/* 🧰 (jugando) el botón "Show creative / survival inventory" flota arriba del inventario */
+body.pinv-open #inventory-modal-content { position: relative; overflow: visible !important; }
+body.pinv-open #pinv-creative-btn { position: absolute !important; top: -40px; left: 50%; transform: translateX(-50%); z-index: 5; font-size: 14px !important; padding: 6px 14px !important; white-space: nowrap !important; border-radius: 8px; border: 2px solid #3a3a3a; background: #e8e8e8; color: #222; box-shadow: 0 4px 12px rgba(0,0,0,.45); }
+body.pinv-open #pinv-creative-btn:hover { background: #fff; }
+body.pinv-open #inventory-modal .inv-search-container, body.pinv-open #inventory-modal .inv-modal-header { position: static !important; }
+@media (max-height: 520px) { body.pinv-open #pinv-creative-btn { position: static !important; transform: none; font-size: 11px !important; padding: 3px 6px !important; box-shadow: none; } }
+/* 🔒 tradeos del siguiente nivel (bloqueados) */
+.pv-lockh { margin: 6px 2px 3px; font: 400 18px/1 'Pixeltype', sans-serif; color: #2b2b2b; }
+.pv-row.lock { cursor: default; filter: grayscale(.85) brightness(.82); opacity: .75; }
+.pv-row.lock:hover { background: #a3a3a3; }
+.pv-row.lock .pv-arrow { font-size: 15px; }
+/* 💀 (mod Wither) su barra de jefe */
+#mbw-play-hud .ph-boss.wither .ph-boss-fill { background: linear-gradient(#c58bff, #6b2fb3); }
+#mbw-play-hud .ph-boss.wither.armor .ph-boss-bar { box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 10px 2px rgba(140,200,255,.85); }

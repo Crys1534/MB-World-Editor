@@ -54,7 +54,7 @@
             const r = el('div', 'pm-pl-row' + (p.online ? '' : ' off'));
             const dot = el('span', 'pm-dot'); r.appendChild(dot);
             const npcV = p.npc && P() && P().npc && P().npc.hostView();      // 🤖 (solo el anfitrión sabe que es un NPC)
-            const nm = el('span', 'pm-pl-name', (npcV ? '🤖 ' : '') + String(p.name || 'Player')); r.appendChild(nm);
+            const nm = el('span', 'pm-pl-name', String(p.name || 'Player')); r.appendChild(nm);
             if (p.host) r.appendChild(el('span', 'pm-tag', '👑'));
             if (p.me) r.appendChild(el('span', 'pm-tag pm-me', tr('pm_you', 'you')));
             if (!p.online) r.appendChild(el('span', 'pm-last', ago(p.last)));

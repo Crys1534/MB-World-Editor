@@ -63,6 +63,14 @@
             send({ tipo: 'juego_logro', uid: myUid(), n: myName(), i: i, t: r.a[i] });
             return true;
         },
+        // 🤖 (mod NPCs) un NPC ganó un logro: como si fuera otro jugador (se avisa a todos)
+        other: function (uid, nm, i) {
+            i = i | 0; if (!playing() || !uid || i < 0 || i >= NAMES.length) return false;
+            const r = entry(table(), String(uid), nm); if (r.a[i]) return false;
+            A.apply(String(uid), nm, i, Date.now());
+            send({ tipo: 'juego_logro', uid: String(uid), n: r.n, i: i, t: r.a[i] });
+            return true;
+        },
         has: function (i, uid) { const r = table()[uid || myUid()]; return !!(r && r.a && r.a[i]); },
         // de otro jugador (multijugador)
         apply: function (uid, nm, i, ts) {
