@@ -728,7 +728,7 @@
         craft: function (key) { const R = npcRoster()[key]; if (R) npcCraft(R); return R; },
         roomCount: npcRoomCount, name: npcName, kit: npcKit
     };
-    window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && (isNpc(m) || isGolem(m))); };   // (main.js: jugando no se dibujan como mobs: 🤖 NPCs y 🛡 gólems)
+    window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && (isNpc(m) || isGolem(m) || (window.mbwMMX && window.mbwMMX.isMob(m)))); };   // (main.js: jugando no se dibujan como mobs: 🤖 NPCs y 🛡 gólems)
     // 🍎 clic derecho sobre un aldeano / un aldeano zombie
     function villUse(mid, m, id) {
         if (isVill(m)) return vWinOpen(mid);
@@ -765,7 +765,7 @@
     // (main.js) el aldeano bebé se ve más chico; el aldeano zombie, con la skin de aldeano en verde
     const ZVIMG = {};
     window.mbwVillDraw = function (m) {
-        if (isGolem(m)) return { scale: 2 };                             // 🛡 el doble de grande
+        if (isGolem(m)) return { scale: 1.5 };                           // 🛡 1.5 veces más grande
         if (isWither(m)) { const W0 = m.mbweWither; return { scale: 1.75 * (W0.ph !== 1 ? .92 + .08 * Math.sin((W0.sp | 0) / 4) : 1) }; }   // 💀 grandote (apareciendo, palpita)
         if (isVill(m) && m.mbweVillager.bb > Date.now()) return { scale: .6 };
         if (isZVill(m)) {

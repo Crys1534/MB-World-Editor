@@ -6,7 +6,7 @@
 // este archivo con todo lo que "dibuja" cosas en pantalla: el chat
 // público, la lista de servidores, la lista de gente en línea, las
 // notificaciones y los emotes. (El chat PRIVADO, con su lista de chats y su
-// panel de emojis, está en scripts/chat-dm.js)
+// panel de emojis, está en scripts/chat.js)
 //
 // Usa variables definidas en multiplayer.js (isMultiplayer, isHost, peer,
 // database, etc.) y en otros archivos (database, firebase). Como los
@@ -415,7 +415,7 @@ window.renderFriendRequests = function(container) {
     });
 };
 
-// (La lista de chats -window.renderChatList- vive ahora en scripts/chat-dm.js)
+// (La lista de chats -window.renderChatList- vive ahora en scripts/chat.js)
 
 // ==========================================
 // ✨ CEREBRO DE EMOTES Y SEGURIDAD
@@ -590,5 +590,5 @@ window.agregarMensajeChatPublico = function(autor, texto) {
 
 // ==========================================
 // El menú de clic derecho, el panel de emojis de la caja de escribir y todo lo demás
-// del chat privado viven ahora en scripts/chat-dm.js
+// del chat privado viven ahora en scripts/chat.js
 // ==========================================

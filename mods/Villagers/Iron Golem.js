@@ -14,7 +14,7 @@
     } = K;
 
     // ================================================================== 🛡 IRON GOLEM (mod Villagers)
-    //  Como el gólem de hierro de Minecraft (skin 20651, el doble de grande):
+    //  Como el gólem de hierro de Minecraft (skin 20651, 1.5 veces más grande):
     //  · 🏗 Se arma con una T de 4 bloques de hierro y una calabaza (o calabaza con luz) arriba (la calabaza es lo último que pones).
     //    Uno hecho por un jugador NUNCA ataca a los jugadores.
     //  · 🏘 Las aldeas lo tienen solas: donde hay 3 o más aldeanos juntos y ningún gólem cerca, aparece uno (cada tanto).
@@ -155,10 +155,10 @@
         for (let i = 0; i < n; i++) addDrop('ii', m.x + (Math.random() - .5), m.y - 1, 1, 0, {});
         for (let i = 0; i < p; i++) addDrop('fw2', m.x + (Math.random() - .5), m.y - 1, 1, 0, {});
     }
-    // 🖌 jugando: animado (camina, levanta los brazos al pegar), el doble de grande y con grietas cuando está lastimado
+    // 🖌 jugando: animado (camina, levanta los brazos al pegar), 1.5 veces más grande y con grietas cuando está lastimado
     function drawGolems(c2) {
         const frank = window.mbwPlay && window.mbwPlay.frank;
-        const ts = tileSize, pw = ts * 16 / 11 * 2, ph = ts * 4;
+        const ts = tileSize, pw = ts * 16 / 11 * 1.5, ph = ts * 3;
         for (const id in mbwom.mobs) {
             const m = mbwom.mobs[id]; if (!isGolem(m)) continue;
             const sx = (Number(m.x) - camera.x) * ts, sy = canvas.height - (-Number(m.y) - camera.y) * ts;

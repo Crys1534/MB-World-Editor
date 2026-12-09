@@ -635,6 +635,8 @@ function populateInventory() {
     // ========================================================
     // --- LÓGICA NORMAL: PESTAÑAS DEL JUEGO BASE ---
     // ========================================================
+    // 🍎✨ la manzana dorada encantada: el mismo dibujo que la manzana dorada (brilla) — es una golden apple con extras.type "enchanted"
+    if (window.blockData && window.blockData.gap && !window.blockData.gap_enchanted) { const gr = window.blockData.gap; window.blockData.gap_enchanted = function (st) { return gr(Object.assign({}, st, { type: 'gap' })); }; }
     const allBlocks = (typeof window.blockData !== 'undefined') ? Object.keys(window.blockData) : [];
     let blocksToShow = [];
 

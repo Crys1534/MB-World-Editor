@@ -787,7 +787,7 @@
         </div>
         <div class="separator"></div>
 
-        <!-- 👁 Relación de aspecto: en el celular la herramienta se mueve aquí (scripts/mobile-layout.js) -->
+        <!-- 👁 Relación de aspecto: en el celular la herramienta se mueve aquí (scripts/mobile.js) -->
         <div class="ribbon-group phone-only-group" id="view-aspect-group">
             <div class="ribbon-group-content rg-row-center gap-5" id="view-aspect-slot"></div>
             <div class="ribbon-group-label" data-i18n="tooltip_tool_aspect_short">Aspect ratio</div>
@@ -1447,6 +1447,7 @@
                     <div id="tab-mob-overworld" class="mob-tab active" onclick="filterMobs('Overworld')" data-i18n="tab_overworld">Overworld</div>
                     <div id="tab-mob-nether" class="mob-tab" onclick="filterMobs('Nether')" data-i18n="tab_nether">Nether</div>
                     <div id="tab-mob-end" class="mob-tab" onclick="filterMobs('End')" data-i18n="tab_end">End</div>
+                    <div id="tab-mob-megamanx" class="mob-tab" onclick="filterMobs('MegaMan X')" style="display:none">MegaMan X</div>
                 </div>
             </div>
 
@@ -1856,7 +1857,7 @@
             
             <div style="position: absolute; bottom: 10px; left: 15px; font-size: 11px; color: gray; font-family: monospace;">
                 <span data-i18n="about_last_update">Last Update:</span> Nov 10, 2026<br>
-                v4.1 - Snapshot 16
+                v4.1 - Snapshot 17
             </div>
             <div style="position: absolute; bottom: 10px; right: 15px; font-size: 12px; color: gray; font-weight: bold;">
                 2026
@@ -1938,7 +1939,6 @@
  <script src="scripts/audio-manager.js"></script>
  <script src="scripts/file-menu.js"></script>
  <script src="scripts/commands.js"></script>
- <script src="scripts/world-chat.js"></script> <!-- 💬 chat/consola: botones de comandos (tp, gamemode, weather, time), teclado del celular, botón del editor -->
  
  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
  <script src="scripts/multiplayer.js"></script>
@@ -1955,45 +1955,41 @@
  <script src="scripts/url-join.js"></script> <!-- 🔗 links para entrar a un servidor (?server=slot3 / ?join=sala) -->
  <script src="scripts/aspect-view.js"></script>
  <script src="scripts/edit-tools.js"></script> <!-- 🛠️ Move con selección (Aplicar / Cancelar), Formas y Gotero --> <!-- 👁 relación de aspecto: ver solo un área, como en el juego -->
- <script src="scripts/mobile.js"></script> <!-- 📱 celular y tablet: dedos sobre el mundo (1 dedo = herramienta, 2 = mover / zoom) y pantalla compacta -->
+ <script src="scripts/mobile.js"></script> <!-- 📱 celular y tablet: dedos sobre el mundo (1 dedo = herramienta, 2 = mover / zoom), botones flotantes (espejo, girar, zoom) y pantalla compacta -->
  <script src="scripts/command-book.js"></script> <!-- 📕 Create Command Book -->
  <script src="scripts/world-presence.js"></script> <!-- 🌍 avisa si tengo un mundo abierto -->
- <script src="scripts/mobile-block-fab.js"></script> <!-- 🪜 espejo y girar flotantes (celular) -->
  <script src="scripts/clouds.js"></script> <!-- ☁ nubes -->
  <script src="scripts/player-pick.js"></script> <!-- 📍 Player > Location: elegir la posición del Player en el mapa -->
- <script src="scripts/mobile-layout.js"></script> <!-- 📱 Aspect en View, captura junto a Download -->
     <script src="scripts/play-data.js"></script>
     <script src="scripts/play-mode.js"></script> <!-- ▶️ Modo Jugar -->
     <!-- 🧩 Mods del Modo Jugar: cada mod en su carpeta (mods/<mod>/); mods/mods.js (la lista y Pausa > Mods) va al final -->
-    <script src="mods/buildthis/buildthis.js"></script>
-    <script src="mods/dblchest/dblchest.js"></script>
-    <script src="mods/dmgnum/dmgnum.js"></script>
-    <script src="mods/doublejump/doublejump.js"></script>
-    <script src="mods/healthbars/healthbars.js"></script>
-    <script src="mods/morefuel/morefuel.js"></script>
-    <script src="mods/myzone/myzone.js"></script>
-    <script src="mods/npcs/npcs.js"></script>
-    <script src="mods/orange/orange.js"></script>
-    <script src="mods/orescan/orescan.js"></script>
-    <script src="mods/privchest/privchest.js"></script>
-    <script src="mods/replant/replant.js"></script>
-    <script src="mods/shop/shop.js"></script>
-    <script src="mods/swim/swim.js"></script>
-    <script src="mods/thirst/thirst.js"></script>
-    <script src="mods/treecap/treecap.js"></script>
-    <script src="mods/villagers/villagers.js"></script>
-    <script src="mods/villagers/iron-golem.js"></script>
-    <script src="mods/wither/wither.js"></script>
+    <script src="mods/Build%20This/Build%20This.js"></script>
+    <script src="mods/Double%20Chests/Double%20Chests.js"></script>
+    <script src="mods/Damage%20Numbers/Damage%20Numbers.js"></script>
+    <script src="mods/Double%20Jump/Double%20Jump.js"></script>
+    <script src="mods/Health%20Bars/Health%20Bars.js"></script>
+    <script src="mods/More%20Fuel/More%20Fuel.js"></script>
+    <script src="mods/My%20Zone/My%20Zone.js"></script>
+    <script src="mods/NPCs/NPCs.js"></script>
+    <script src="mods/Annoying%20Orangen't/Annoying%20Orangen't.js"></script>
+    <script src="mods/Ore%20Scanner/Ore%20Scanner.js"></script>
+    <script src="mods/Privated%20Chest/Privated%20Chest.js"></script>
+    <script src="mods/Replant/Replant.js"></script>
+    <script src="mods/Shop/Shop.js"></script>
+    <script src="mods/Let's%20Swimm/Let's%20Swimm.js"></script>
+    <script src="mods/Thirst/Thirst.js"></script>
+    <script src="mods/Tree%20Capitator/Tree%20Capitator.js"></script>
+    <script src="mods/Villagers/Villagers.js"></script>
+    <script src="mods/Villagers/Iron%20Golem.js"></script>
+    <script src="mods/Wither/Wither.js"></script>
+    <script src="mods/MegaMan%20X/MegaMan%20X.js"></script>
     <script src="mods/mods.js"></script>
     <script src="scripts/death-marks.js"></script> <!-- 💀 dónde murió cada jugador -->
     <script src="scripts/play-ach.js"></script> <!-- 🏆 logros del Modo Jugar -->
     <script src="scripts/mp-play.js"></script>
  <script src="scripts/mp-inv.js"></script> <!-- 🎒 (anfitrión) ver y cambiar el inventario de otro jugador -->
     <script src="scripts/play-menu.js"></script> <!-- ⏸ menú de pausa del Modo Jugar + lista de jugadores (Tab) --> <!-- 🎮 jugar en multijugador (como un mundo LAN) -->
- <script src="scripts/mobile-zoom.js"></script> <!-- 🔍 zoom flotante del celular -->
- <script src="scripts/chat-dm.js"></script>
- <script src="scripts/chat-groups.js"></script> <!-- 👥 grupo de cada mundo, 📌 mensajes fijados, 🧵 hilos -->
- <script src="scripts/mini-chat.js"></script> <!-- 💬 mini ventana de chat de las burbujas (como Messenger) -->
+ <script src="scripts/chat.js"></script> <!-- 💬 chat: consola, botones de comandos, DMs, grupos, 📌 fijados, 🧵 hilos y la mini ventana (como Messenger) -->
  
 <!-- PEGAR ESTO JUSTO ANTES DEL </body> EN EL EDITOR -->
 <script>

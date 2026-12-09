@@ -335,7 +335,7 @@
   ['defaultDrops', 'baby'].forEach(function (k) { if (typeof raw[k] === 'boolean') d[k] = raw[k]; });
   if (VARIANTS.indexOf(raw.variant) >= 0) d.variant = raw.variant;
   d.tags = cleanTags(raw.tags);
-  if (base === 'spawnskin' && typeof raw.vill === 'string' && /^(nitwit|fisher|fletcher|farmer|cleric|librarian|smith|baby)$/.test(raw.vill)) d.vill = raw.vill;   // 🧑‍🌾 (mod Villagers) el oficio
+  if (base === 'spawnskin' && typeof raw.vill === 'string' && /^(nitwit|fisher|fletcher|farmer|cleric|librarian|smith|baby|golem|mmx_x|mmx_zero)$/.test(raw.vill)) d.vill = raw.vill;   // 🧑‍🌾 (mod Villagers) el oficio
   if (raw.hand && typeof raw.hand.id === 'string' && raw.hand.id) d.hand = Object.assign(cleanItem(raw.hand), { drop: clampNum(raw.hand.drop, 0, 100, d.hand.drop) });
   if (Array.isArray(raw.armor)) {
    d.armor = d.armor.map(function (a, i) {
@@ -436,7 +436,9 @@
    else mob[f.key] = spec.extra[f.key];
   });
   // 🧑‍🌾 (mod Villagers) un aldeano con oficio desde el Mob Browser: sus tradeos se arman cuando empieza a jugar
-  if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') {
+  if (rawSpec && /^mmx_(x|zero)$/.test(rawSpec.vill || '') && mob.type === 'spawnskin') { mob.mbweMMX = { c: rawSpec.vill.slice(4) }; delete mob.skin; if (!(Number(mob.health) > 20)) mob.health = 32; }   // 🎮 (mod MegaMan X) X o Zero
+  else if (rawSpec && rawSpec.vill === 'golem' && mob.type === 'spawnskin') { mob.mbweGolem = { pc: 0, hx: Number(mob.x) || 0 }; mob.health = 100; mob.aggro = 'passive'; }   // 🛡 (mod Villagers) el gólem de hierro
+  else if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') {
     mob.mbweVillager = rawSpec.vill === 'baby' ? { p: 'none', lv: 1, xp: 0, t: [], tr: 0, job: null, bb: Date.now() + 20 * 60 * 1000 }   // 👶 (crece en 20 min)
       : { p: String(rawSpec.vill), lv: 1, xp: 0, t: [], tr: 0, job: null };
   }
@@ -1893,10 +1895,14 @@
  window.filterMobs = function (dimension, keep) {
   bindSearch();
   activeMobTab = dimension;
-  ['animals', 'overworld', 'nether', 'end', 'custom'].forEach(function (n) {
+  ['animals', 'overworld', 'nether', 'end', 'custom', 'megamanx'].forEach(function (n) {
    const tab = el('tab-mob-' + n);
-   if (tab) tab.classList.toggle('active', n === dimension.toLowerCase());
+   if (tab) tab.classList.toggle('active', n === dimension.toLowerCase().replace(/\s+/g, ''));
   });
+  // 🎮 (mod MegaMan X instalado en este mundo) su pestaña
+  const mmxTab = el('tab-mob-megamanx'), mmxOn = !!(window.mbwMMX && window.mbwMMX.worldOn && window.mbwMMX.worldOn());
+  if (mmxTab) mmxTab.style.display = mmxOn ? '' : 'none';
+  if (dimension === 'MegaMan X' && !mmxOn) { dimension = 'Overworld'; activeMobTab = dimension; }
   const grid = el('mobs-grid');
   if (!grid) return;
   grid.textContent = '';
@@ -1926,12 +1932,28 @@
     if (!firstTarget) firstTarget = [id, null];
     if (sel && !sel.preset && sel.base === id) keepOk = true;
    });
+   // 🎮 (mod MegaMan X) X y Zero
+   if (dimension === 'MegaMan X' && window.mbwMMX && window.mbwMMX.browserItems) {
+    window.mbwMMX.browserItems().forEach(function (V) {
+     const d = mk('div', 'mob-item selectable mob-villager mob-mmx');
+     d.dataset.mob = 'spawnskin'; d.dataset.vill = V.vill; d.title = V.name;
+     const im = document.createElement('img'); if (V.img) im.src = V.img; im.style.imageRendering = 'pixelated';
+     d.appendChild(im); d.appendChild(mk('span', 'mob-name', V.name));
+     d.onclick = function () {
+      window.previewMob('spawnskin');
+      if (S.spec) { S.spec.extra.skin = ''; if ('aggro' in S.spec.extra) S.spec.extra.aggro = 'passive'; S.spec.vill = V.vill; S.spec.health = 32; renderAll(); }
+      grid.querySelectorAll('.mob-item').forEach(function (n) { n.classList.toggle('selected', n === d); });
+     };
+     grid.appendChild(d);
+     if (!firstTarget) { firstTarget = ['spawnskin', null]; setTimeout(function () { d.click(); }, 0); }
+    });
+   }
    // 🧑‍🌾 (mod Villagers instalado en este mundo) los aldeanos: spawnskins con la skin de cada oficio
    if (dimension === 'Overworld' && typeof window.mbwVillagersOn === 'function' && window.mbwVillagersOn()) {
     const T = (k, d) => (typeof tr === 'function' ? tr(k, d) : d);
     [['', '75842', 'vill_villager', 'Villager'], ['nitwit', '68202', 'vill_nitwit', 'Nitwit'], ['fisher', '71366', 'vill_fisher', 'Fisherman'], ['fletcher', '71368', 'vill_fletcher', 'Fletcher'],
      ['farmer', '73326', 'vill_farmer', 'Farmer'], ['cleric', '75842', 'vill_cleric', 'Cleric'], ['librarian', '72815', 'vill_librarian', 'Librarian'], ['smith', '71334', 'vill_smith', 'Blacksmith'],
-     ['baby', '62088', 'vill_baby', 'Baby Villager']].forEach(function (V) {
+     ['baby', '62088', 'vill_baby', 'Baby Villager'], ['golem', '20651', 'mob_irongolem', 'Iron Golem']].forEach(function (V) {
      const d = mk('div', 'mob-item selectable mob-villager');
      d.dataset.mob = 'spawnskin'; d.dataset.vill = V[0] || 'none';
      const nm = T(V[2], V[3]);

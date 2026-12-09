@@ -32,6 +32,10 @@
 (function () {
     'use strict';
     const MI = {};                                    // 🧩 (mods/) lo que exportan los mods: MI.nombre
+    // 🎮 (mods/MegaMan X) jugar como X o Zero: estas llamadas no hacen nada si el mod no está cargado
+    const mmx = (n, d) => function () { return typeof MI[n] === 'function' ? MI[n].apply(this, arguments) : d; };
+    const mmxActive = mmx('mmxActive', false), mmxKey = mmx('mmxKey', false), mmxStep = mmx('mmxStep', null), mmxDrawPlayer = mmx('mmxDrawPlayer', false),
+        mmxDrawFx = mmx('mmxDrawFx', null), mmxTick = mmx('mmxTick', null), isMMX = mmx('isMMX', false), mmxMobHook = mmx('mmxMobHook', null), mmxDrawMobs = mmx('mmxDrawMobs', null);
     const D = window.MB_PLAY_DATA || { blocks: {}, mobs: {} };
     const FPS = 50;                                   // el juego corre a 50 pasos por segundo (Main.js: set_fps(50))
     const migAcc = (b, a) => b / 2 / (1 + Math.sqrt(a));
@@ -766,7 +770,7 @@
                 P.wasFallingSpeed -= migSpeed(14);
                 let bb = 0, big = false, dmg = 0;
                 while (P.wasFallingSpeed >= 0) { bb += 2; if (bb > 10) big = true; ++dmg; P.wasFallingSpeed -= Math.max(migSpeed(11 - bb), migSpeed(1)); }
-                if (dmg > 0) ouch(1 + (big ? 1 : 0), dmg, 'fall');
+                if (dmg > 0 && !mmxActive()) ouch(1 + (big ? 1 : 0), dmg, 'fall');   // (🎮 X y Zero no se lastiman al caer, como en el juego)
             }
         } else P.wasFallingAndNotFalling--;
         if (w.gamemode == 1 && w.fly) { w.ySpeed *= migDamp(.2); P.falling = false; }
@@ -906,6 +910,7 @@
             if (!P.falling) P.djUsed = false;
             else if (upNow && !P.upPrev && !P.djUsed && c && modOn('doublejump')) doubleJump(w, P, bx, by);   // (mods/doublejump)
             P.upPrev = upNow;
+            if (mmxActive()) mmxStep(w, P, bx, by);                   // 🎮 (mod MegaMan X) correr, dash, saltar, pared
         }
         // 🔊 pasos: cada cuadro que se camina suena el bloque de abajo (Game: distanceX > 1 -> blockSound)
         if (!w.fly && w.gamemode != 3 && !(w.dead > 0)) {
@@ -993,6 +998,7 @@
             if (k === 'hunger') { if (w.food > 20 && S.tick % FPS === 0) w.food -= Math.floor(6.25 * lv); }
             else if (k === 'wither') { if (S.tick % Math.max(1, Math.floor(2 * FPS / Math.pow(2, lv - 1))) === 0) ouch(1, 1, 'wither'); }   // 💀 (este sí mata)
             else if (k === 'poison') { if (S.tick % Math.max(1, Math.floor(2 * FPS / Math.pow(2, lv))) === 0 && w.health > 1) ouch(1, 1, 'poison'); }
+            else if (k === 'regeneration' && e.mc) { if (S.tick % Math.max(1, Math.floor(2.5 * FPS / Math.pow(2, lv - 1))) === 0 && w.health < 20) { w.health += 1; hud.dirty = true; } }   // 🍎 (manzanas doradas: como Minecraft, 1 corazón cada 2.5 s / 1.25 s con nivel II)
             else if (k === 'regeneration') { if (S.tick % Math.max(1, Math.floor(2.5 * FPS / Math.pow(2, lv))) === 0) { if (w.health < 20) w.health += 1; if (w.food < 1000) w.food += 50; hud.dirty = true; } }
         });
     }
@@ -1181,14 +1187,14 @@
         if (isRemoteId(id)) return plBounds(id);
         const m = mbwom.mobs[id]; if (!m) return null;
         if (isWither(m)) return { l: m.x - .85, r: m.x + .85, t: m.y - 3.4, b: m.y };   // 💀 (grandote)
-        if (isGolem(m)) return { l: m.x - .7, r: m.x + .7, t: m.y - 3.8, b: m.y };     // 🛡 (el doble de alto)
+        if (isGolem(m)) return { l: m.x - .6, r: m.x + .6, t: m.y - 2.9, b: m.y };     // 🛡 (1.5 veces más alto)
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
         return { l: m.x + cb.x * k, r: m.x + (cb.x + cb.w) * k, t: m.y + cb.y * k, b: m.y + (cb.y + cb.h) * k };
     }
     function cbounds(m) {
-        if (isGolem(m)) return { left: -.6, right: .6, top: -3.7, bottom: 0, width: 1.2, height: 3.7 };   // 🛡
+        if (isGolem(m)) return { left: -.55, right: .55, top: -2.85, bottom: 0, width: 1.1, height: 2.85 };   // 🛡
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
@@ -1280,7 +1286,7 @@
         }
         return false;
     }
-    function maxHealth(m) { if (isWither(m)) return MI.WTH_HP; if (isGolem(m)) return MI.GOLEM_HP; const a = D.mobs[m.type] || {}; if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) return Math.pow(2, m.size) * (a.health || 4) / 2; return a.health || 10; }
+    function maxHealth(m) { if (isWither(m)) return MI.WTH_HP; if (isGolem(m)) return MI.GOLEM_HP; if (isMMX(m)) return 32; const a = D.mobs[m.type] || {}; if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) return Math.pow(2, m.size) * (a.health || 4) / 2; return a.health || 10; }
     // ✨ partículas: un mob lastimado (unas chispitas rojas) y comiendo (migajas del color de la comida)
     function hurtParts(id, m, amount) {
         if (OPTS.particles === 'none') return;
@@ -1840,6 +1846,7 @@
         if (!d.far || (S.tick + (d.salt || (d.salt = 1 + (Math.random() * 3 | 0)))) % 4 === 0) calcTarget(id, c, a, d);   // ⚡ lejos (más de 24 bloques): piensa 1 de cada 4 pasos
         if (isNpc(c)) { if (npcOn()) npcMobHook(id, c, d); }               // 🤖 (mod NPCs) a dónde va
         else if (isGolem(c)) { if (villOn()) golemHook(id, c, d); }      // 🛡 (mod Villagers) el gólem de hierro
+        else if (isMMX(c)) mmxMobHook(id, c, d);                       // 🎮 (mod MegaMan X) X y Zero
         else if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
         if (a.teleports && Math.random() < (a.teleportRandomChance || 0)) teleportMob(c);
         const K = d.keys, fr = d.isFrightened, hops = a.hops == 1;
@@ -1952,7 +1959,7 @@
             else c.speedX *= migDamp(.7);
             if (bd(fg(f, g + 1), 'climbable') == 1) c.speedY *= migDamp(.6);
             if (a.float == 1) { const mx = migSpeed(a.floatMaxSpeed != null ? a.floatMaxSpeed : 3); c.speedY = Math.max(-mx, Math.min(mx, c.speedY)); }
-            let ws = (isNpc(c) ? 2.1 : isGolem(c) ? (d.gtg ? 1.25 : .8) : a.walkSpeed) || 1;   // (🛡 el gólem camina despacio)                // (🤖 los NPCs caminan como un jugador)
+            let ws = (isNpc(c) ? 2.1 : isGolem(c) ? (d.gtg ? 1.25 : .8) : isMMX(c) ? (d.mmxDash > 0 ? 4.2 : 2.3) : a.walkSpeed) || 1;   // (🛡 el gólem camina despacio)                // (🤖 los NPCs caminan como un jugador)
             if (c.type === 'slime' || c.type === 'magmacube') ws = .6 * (c.size || 1) + .3;
             let mv = ws;
             if (fr) mv += ws * ((a.sprintMultiplier || 1) - 1);
@@ -2476,7 +2483,7 @@
     }
     function mineAndPlace() {
         const w = W();
-        if (w.dead > 0 || w.gamemode == 3) { S.mine = null; return; }
+        if (w.dead > 0 || w.gamemode == 3 || mmxActive()) { S.mine = null; return; }   // (🎮 jugando como X o Zero no se pica ni se ponen bloques)
         S.placeDelay++;
         if (w.gamemode == 1 && selType().substr(-5) !== 'Sword') S.placeDelay += 6;
         if (S.useTimer > -1) {                                    // comiendo
@@ -2497,7 +2504,7 @@
                 const ate = selType(), GA = goldenFx(selItem());
                 thirstAdd(MI.THIRST_OF[ate] || 0);                              // 🥤 (mod Thirst)
                 ach(25);
-                if (GA) { w.food = Math.min(1000, w.food + GA.food); GA.fx.forEach(function (e) { addEffect(e[0], e[1], e[2]); }); }   // 🍎 (mod Annoying Orangen't)
+                if (GA) { w.food = Math.min(1000, w.food + GA.food); GA.fx.forEach(function (e) { addEffect(e[0], e[1], e[2]); if (w.effects[e[0]]) w.effects[e[0]].mc = 1; }); }   // 🍎 (mod Annoying Orangen't: como Minecraft)
                 else {
                     if (fd && fd.hunger != null) w.food = Math.min(1000, w.food + fd.hunger);
                     if (fd && fd.health != null) w.health = Math.min(20, w.health + fd.health);
@@ -4346,6 +4353,7 @@
         tickEyes();
         tickBalloons();
         tickFireballs();
+        mmxTick();                                                    // 🎮 (mod MegaMan X) disparos, cargas, sable
         tickWithered();                                               // 💀 (mod Wither) el efecto en los mobs
         if (mpFollow()) { if (window.mbwMpPlay.mobLerp) window.mbwMpPlay.mobLerp(); }
         else for (const id in mbwom.mobs) {
@@ -4605,18 +4613,20 @@
     // 🐷 ANIMALES: cada 2 s, cerca de cada jugador y de cada NPC (a veces) aparece un grupito de 2 a 4 animales del mismo tipo
     //   sobre el pasto (conejos en la nieve o la arena), FUERA de la pantalla pero cerca (18 a 34 bloques), como en Minecraft.
     //   Hay un tope por zona y en total; si quedan a más de 64 bloques de todos los jugadores, se van.
-    const ANIMAL_CAP = 26, ANIMAL_NEAR = 7;
-    const ANIMALS_GRASS = ['pig', 'cow', 'sheep', 'chicken', 'cow', 'sheep', 'pig', 'chicken', 'rabbit'];
+    const ANIMAL_CAP = 18, ANIMAL_NEAR = 5, ANIMAL_CHANCE = .12;
+    const ANIMALS_GRASS = ['pig', 'cow', 'sheep', 'chicken'];
     function animalSpot(ax, ay, lo) {
         for (let t = 0; t < 10; t++) {
             const x = Math.floor(ax + (Math.random() < .5 ? -1 : 1) * (lo + Math.random() * 14));
             if (x < 2 || !mbwom.scene[x]) continue;
-            const top = colTop(x); if (top < 2 || Math.abs(top - ay) > 18) continue;
-            const g = fg(x, top - 1);
-            if (fg(x, top) !== 'air' && fg(x, top) != null) continue;
-            if (solidAt(x, top + 1)) continue;
+            let top = colTop(x);
+            // (el suelo de verdad: se baja por el pasto alto, las flores, la nieve en capa... que están encima)
+            for (let k = 0; k < 4 && top > 2; k++) { const t0 = fg(x, top - 1); if (t0 && t0 !== 'air' && bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1 && t0 !== 'wr' && t0 !== 'la') top--; else break; }
+            if (top < 2 || Math.abs(top - ay) > 18) continue;
+            const g = fg(x, top - 1), free = (t0) => !t0 || t0 === 'air' || (bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1 && t0 !== 'wr');
+            if (!free(fg(x, top)) || !free(fg(x, top + 1))) continue;
             if (g === 'dtg') return { x: x, y: top, list: ANIMALS_GRASS };
-            if (g === 'snow' || g === 'snowblock' || g === 'sd') return { x: x, y: top, list: ['rabbit'] };
+            if ((g === 'snow' || g === 'snowblock' || g === 'sd') && Math.random() < .35) return { x: x, y: top, list: ['rabbit'] };   // (conejos: en la nieve o el desierto, de vez en cuando)
         }
         return null;
     }
@@ -4629,17 +4639,18 @@
         for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (isNpc(m) && !(m.dead > 0)) anchors.push({ x: Number(m.x), y: -Number(m.y), me: false }); }
         const halfW = (typeof canvas !== 'undefined' && tileSize > 0) ? canvas.width / tileSize / 2 : 16;
         anchors.forEach(function (a) {
-            if (total >= ANIMAL_CAP || !isFinite(a.x) || !isFinite(a.y) || Math.random() > .4) return;
+            if (total >= ANIMAL_CAP || !isFinite(a.x) || !isFinite(a.y) || Math.random() > ANIMAL_CHANCE) return;
             const near = A.filter(function (m) { return Math.abs(m.x - a.x) < 40 && Math.abs(-m.y - a.y) < 25; }).length;
             if (near >= ANIMAL_NEAR) return;
             const lo = Math.max(18, a.me ? halfW + 2 : 18);                // (fuera de mi pantalla)
             const sp = animalSpot(a.x, a.y, lo); if (!sp) return;
             if (!a.me && Math.abs(sp.x + .5 - W().worldX) < halfW + 1) return;   // (y tampoco a la vista del Player)
             const type = sp.list[Math.random() * sp.list.length | 0]; if (!D.mobs[type]) return;
-            const n = Math.min(ANIMAL_CAP - total, 2 + (Math.random() * 3 | 0));
+            const n = Math.min(ANIMAL_CAP - total, type === 'rabbit' ? 1 + (Math.random() * 2 | 0) : 2 + (Math.random() * 3 | 0));
             for (let i = 0; i < n; i++) {
                 const x = sp.x + (i === 0 ? 0 : Math.round((Math.random() - .5) * 4));
-                const top = colTop(x); if (Math.abs(top - sp.y) > 2 || solidAt(x, top) || solidAt(x, top + 1)) continue;
+                let top = colTop(x); for (let k = 0; k < 4 && top > 2; k++) { const t0 = fg(x, top - 1); if (t0 && t0 !== 'air' && bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1) top--; else break; }
+                if (Math.abs(top - sp.y) > 2 || solidAt(x, top) || solidAt(x, top + 1)) continue;
                 const id = spawnMob(type, x + .5, -top, { mbweSp: 2 });
                 if (id && mbwom.mobs[id]) { A.push(mbwom.mobs[id]); total++; }
             }
@@ -5073,10 +5084,10 @@
             c2.fillStyle = 'rgba(255,255,170,' + pulse + ')'; c2.beginPath(); c2.arc(p.x - r * .3, p.y - r * 1.3, r * .35, 0, Math.PI * 2); c2.fill();
         });
         S.arrows.forEach(function (r) { const p = toScreen(r.x, r.y); const a = Math.atan2(r.vy, r.vx); c2.beginPath(); c2.moveTo(p.x, p.y); c2.lineTo(p.x - Math.cos(a) * tileSize * .6, p.y - Math.sin(a) * tileSize * .6); c2.stroke(); });
-        drawLocks(c2);
         drawZones(c2);                                                 // 🛡 (mod My Zone, solo con el bloque en la mano)
         drawBuilds(c2);                                                // 🏗 (mod Build This) los planos fantasma
         drawMobGhost(c2);                                              // 🐷 (Mob Browser) el mob que vas a poner
+        mmxDrawFx(c2);                                                 // 🎮 (mod MegaMan X) disparos, sable y carga
         drawParticles(c2);
         drawBalloons(c2);
         if (S.sleep) {                                                    // 💤
@@ -5317,7 +5328,7 @@
     };
 
     // ------------------------------------------------------------------ 👥 tabla de jugadores conectados (a la derecha, en partidas)
-    //   De más a menos logros. El anfitrión sale en celeste.
+    //   Solo los nombres (el anfitrión primero, en celeste; los demás en orden alfabético).
     const ptab = {
         update: function () {
             const box = hud.el && hud.el.querySelector('.ph-ptab'); if (!box) return;
@@ -5325,11 +5336,9 @@
             const on = !!(S.mp && M && M.playerList);
             box.style.display = on ? '' : 'none';
             if (!on) return;
-            const cnt = {};
-            try { (window.mbwAch ? window.mbwAch.ranking() : []).forEach(function (r) { cnt[r.uid] = r.count; }); } catch (e) { /* nada */ }
             const list = M.playerList().filter(function (p) { return p.online; })
-                .map(function (p) { return { name: String(p.name || 'Player'), host: !!p.host, me: !!p.me, n: cnt[p.uid] || 0 }; })
-                .sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
+                .map(function (p) { return { name: String(p.name || 'Player'), host: !!p.host, me: !!p.me }; })
+                .sort(function (a, b) { return (b.host - a.host) || a.name.localeCompare(b.name); });
             const key = JSON.stringify(list);
             if (key === this.key) return; this.key = key;
             box.innerHTML = '';
@@ -5338,7 +5347,6 @@
                 const r = document.createElement('div'); r.className = 'ph-pt-row' + (p.host ? ' host' : '') + (p.me ? ' me' : '');
                 const a = document.createElement('span'); a.className = 'ph-pt-pos'; a.textContent = (i + 1) + '.'; r.appendChild(a);
                 const n = document.createElement('span'); n.className = 'ph-pt-name'; n.textContent = p.name + (p.host ? ' 👑' : ''); r.appendChild(n);
-                const c = document.createElement('span'); c.className = 'ph-pt-ach'; c.textContent = '🏆 ' + p.n; r.appendChild(c);
                 box.appendChild(r);
             });
         }
@@ -5359,7 +5367,7 @@
                 '<div class="ph-top"><div class="ph-topbtns"><span class="ph-modbtns"><button type="button" class="ph-shop-btn" aria-label="Shop" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-bp-btn" aria-label="Build This" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-scan-btn" aria-label="Ore Scanner" style="display:none"><canvas width="16" height="16"></canvas></button><button type="button" class="ph-zone-btn" aria-label="My Zone" style="display:none"><canvas width="16" height="16"></canvas></button></span><button type="button" class="ph-marks-btn" aria-label="Markers">⭐</button><button type="button" class="ph-gear" aria-label="Menu">⚙</button></div><div class="ph-msg"></div><div class="ph-scan-lbl" style="display:none"></div></div>' +
                 '<div class="ph-marks" style="display:none"></div><div class="ph-ptab" style="display:none"></div>' +
                 '<button type="button" class="ph-chat-btn"><img src="assets/chat.png" alt=""></button><div class="ph-coords"></div><div class="ph-fps"></div><div class="ph-effects"></div></div>' +
-                '<div class="ph-bars"><div class="ph-left"><div class="ph-armor"></div><div class="ph-hearts"></div></div><div class="ph-right"><div class="ph-air"></div><div class="ph-thirst"></div><div class="ph-food"></div></div></div>' +
+                '<div class="ph-bars"><div class="ph-left"><div class="ph-armor"></div><div class="ph-absorb"></div><div class="ph-hearts"></div></div><div class="ph-right"><div class="ph-air"></div><div class="ph-thirst"></div><div class="ph-food"></div></div></div>' +
                 '<div class="ph-xp"><div class="ph-xp-fill"></div><b class="ph-xp-lv"></b></div>' +
                 '<div class="ph-iname"></div>' +
                 '<div class="ph-hotbar"></div>' +
@@ -5526,9 +5534,10 @@
             if (surv) {
                 const hp = Math.max(0, w.health | 0), hp2 = pv && pv.h ? Math.min(20, hp + pv.h) : hp;
                 for (let i = 0; i < 10; i++) h += icon2(hp >= (i + 1) * 2 ? 'f' : hp === i * 2 + 1 ? 'h' : 'e', st3(hp2, i));
-                const ab = Math.max(0, Number(w.mbweAbs) | 0);                // 💛 (absorción) corazones dorados de más
-                for (let i = 0; i < Math.ceil(ab / 2); i++) h += '<i class="' + (ab >= (i + 1) * 2 ? 'f' : 'h') + ' gold"><u></u></i>';
             }
+            let gh = '';                                                  // 💛 (absorción) corazones dorados: otra fila ARRIBA de los rojos, como en Minecraft
+            if (surv) { const ab = Math.max(0, Number(w.mbweAbs) | 0); for (let i = 0; i < Math.ceil(ab / 2); i++) gh += '<i class="' + (ab >= (i + 1) * 2 ? 'f' : 'h') + '"></i>'; }
+            const gEl = this.el.querySelector('.ph-absorb'); if (gEl) gEl.innerHTML = gh;
             const hEl = this.el.querySelector('.ph-hearts'); hEl.innerHTML = h;
             hEl.classList.toggle('withered', surv && effLv('wither') > 0);     // 💀 (efecto Wither: corazones negros)
             // 🛡 barra de armadura arriba de los corazones (solo si traes algo que protege), como en Minecraft
@@ -5563,7 +5572,13 @@
                     c.getContext('2d').drawImage(iconFor(String(it[0]), it[3] || {}), 0, 0);
                     if (window.mbwDrawDurBar && Number(it[2]) > 0) window.mbwDrawDurBar(c.getContext('2d'), 16, it[2], String(it[0]));   // 🔧 cuánto le queda a la herramienta
                     s.appendChild(c);
-                    if (hasEnch(it)) s.classList.add('ench');                     // ✨ (encantado / manzana dorada encantada: brilla)
+                    if (hasEnch(it)) {                                            // ✨ (encantado / manzana dorada encantada: brilla con la forma del objeto, como Minecraft)
+                        s.classList.add('ench');
+                        const g = document.createElement('canvas'); g.width = g.height = 16; g.className = 'ph-glint';
+                        const gx = g.getContext('2d'); gx.drawImage(c, 0, 0); gx.globalCompositeOperation = 'source-atop';
+                        const gr = gx.createLinearGradient(0, 0, 16, 16); gr.addColorStop(0, 'rgba(150,70,255,.9)'); gr.addColorStop(.5, 'rgba(235,180,255,1)'); gr.addColorStop(1, 'rgba(150,70,255,.9)');
+                        gx.fillStyle = gr; gx.fillRect(0, 0, 16, 16); s.appendChild(g);
+                    }
                     if (it[1] > 1) { const n = document.createElement('b'); n.textContent = it[1]; s.appendChild(n); }
                     s.title = String(it[0]);
                 }
@@ -5834,7 +5849,7 @@
         if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
     }
     window.mbwPlay.paintNames = paintNames;
-    // lo que hacen los botones grandes del chat (scripts/world-chat.js)
+    // lo que hacen los botones grandes del chat (scripts/chat.js)
     const quickCtx = {
         run: function (c) { chat.close(); say('> ' + c); try { runCommand(c); } catch (e) { say('[INFO] Error: ' + e.message); } hud.dirty = true; },
         players: function () {
@@ -5992,6 +6007,7 @@
         if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); openPause(); return; }   // ⏸ Esc abre el menú de pausa (como el juego)
         if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); toggleInv(); return; }
         if (e.code === 'KeyT' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); chat.show(e.key === '/' ? '/' : ''); return; }
+        if (mmxActive() && mmxKey(e, true)) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // 🎮 (mod MegaMan X) flechas, X, Z, C
         const k = KEYMAP[e.code];
         const w = W();
         if (k) {
@@ -6019,6 +6035,7 @@
     }
     function onKeyUp(e) {
         if (!S.playing || typing(e) || modalOpen()) return;
+        if (mmxActive() && mmxKey(e, false)) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // 🎮
         const k = KEYMAP[e.code];
         if (k) { S.keys[k] = false; if (k === 'left' && !S.keys.left) { /* nada */ } }
         e.preventDefault(); e.stopImmediatePropagation();
@@ -6497,6 +6514,13 @@
         return true;
     }
 
+    // 🪧 lo que va DETRÁS de los jugadores y los mobs (el cartelito [PRIVATE] de los cofres protegidos)
+    function wrapBeforeMobs() {
+        const X = window.mbwExtras; if (!X || typeof X.beforeMobs !== 'function' || X.beforeMobs.__play) return;
+        const o = X.beforeMobs;
+        const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; c2.save(); c2.imageSmoothingEnabled = false; drawLocks(c2); c2.restore(); } catch (e) { /* nada */ } } return r; };
+        nw.__play = true; X.beforeMobs = nw;
+    }
     // dibujar encima: se envuelve drawPlayer (el editor lo llama en cada cuadro, después de los mobs)
     function wrapDraw() {
         if (typeof window.drawPlayer !== 'function' || window.drawPlayer.__play) return;
@@ -6505,8 +6529,9 @@
             if (S.playing) {
                 if (S.mp && window.mbwMpPlay) { try { window.mbwMpPlay.draw(); } catch (e) { /* nada */ } }   // 🎮 los otros jugadores (debajo del mío)
                 try { drawNpcs(window.ctx || ctx); } catch (e) { /* nada */ }   // 🤖 los NPCs, como jugadores
-                try { drawGolems(window.ctx || ctx); } catch (e) { /* nada */ }   // 🛡 los gólems de hierro (animados, el doble de grandes)
-                if (!drawFrank()) o.apply(this, arguments);
+                try { drawGolems(window.ctx || ctx); } catch (e) { /* nada */ }   // 🛡 los gólems de hierro (animados, 1.5 veces más grandes)
+                try { mmxDrawMobs(window.ctx || ctx); } catch (e) { /* nada */ }   // 🎮 X y Zero (mobs)
+                if (!mmxDrawPlayer() && !drawFrank()) o.apply(this, arguments);   // (🎮 jugando como X o Zero: su sprite)
                 drawExtras();
                 return;
             }
@@ -6697,7 +6722,7 @@
                 if (!S.p.falling) { w.ySpeed = Math.max(Number(w.ySpeed) || 0, migSpeed(5)); w.worldY -= 1 / 30; }
             }
         };
-        wrapSaves(); wrapDraw(); wrapNet();
+        wrapSaves(); wrapDraw(); wrapBeforeMobs(); wrapNet();
         window.addEventListener('keydown', onKeyDown, true);
         window.addEventListener('keyup', onKeyUp, true);
         ['pointerdown', 'pointerup', 'pointercancel', 'pointermove'].forEach(function (n) { window.addEventListener(n, onPointer, true); });
@@ -6708,7 +6733,7 @@
         window.addEventListener('beforeunload', function () { if (S.playing) { try { restoreSnapshot(); } catch (e) { /* nada */ } } });
         window.addEventListener('mbw-lang-changed', function () { syncButton(); hud.texts(); });
         syncButton();
-        setTimeout(function () { wrapSaves(); wrapDraw(); wrapNet(); }, 1500);
+        setTimeout(function () { wrapSaves(); wrapDraw(); wrapBeforeMobs(); wrapNet(); }, 1500);
         ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, function () {
             // Esc en pantalla completa: el navegador sale de pantalla completa (y no avisa la tecla): se deja de jugar también
             if (S.playing && S.enteredFs && !(document.fullscreenElement || document.webkitFullscreenElement)) { S.enteredFs = false; openPause(); }   // (salir de pantalla completa: abre el menú de pausa)
@@ -6720,6 +6745,7 @@
 
     // 🧩 lo que los mods (mods/<mod>/*.js) usan de aquí: el estado del juego y sus funciones
     window.mbwPlayK = { MI: MI, def: function (o) { Object.keys(o).forEach(function (k) { MI[k] = o[k]; }); },
+        collision: collision, isAggro: isAggro, alignment: alignment, mpAuth: mpAuth,
         BOX: BOX, D: D, FPS: FPS, FR: FR, LOGS: LOGS, OPTS: OPTS, PICKUP_DELAY: PICKUP_DELAY, PLAYER_ID: PLAYER_ID, REACH: REACH, RP: RP, S: S, W: W,
         addDrop: addDrop, addPart: addPart, addToInventory: addToInventory, bd: bd, blockDist: blockDist, blockSnd: blockSnd, bpBrowse: bpBrowse,
         bpBrowsing: bpBrowsing, bpBuildTry: bpBuildTry, bpMirror: bpMirror, bpOrigin: bpOrigin, bpPanel: bpPanel, bpPlaceAt: bpPlaceAt,

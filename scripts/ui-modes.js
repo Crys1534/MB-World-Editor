@@ -210,7 +210,7 @@
     // 💬 Burbujas de chat ("cabezas de chat", como Messenger)
     // ─────────────────────────────────────────────
     // Una burbuja redonda POR PERSONA, con su foto y el número de mensajes sin leer, apiladas abajo a la derecha.
-    //   · Un clic abre la mini ventana de chat de esa persona (scripts/mini-chat.js) para leer y contestar sin salir del editor.
+    //   · Un clic abre la mini ventana de chat de esa persona (scripts/chat.js) para leer y contestar sin salir del editor.
     //     Un clic en la burbuja de la ventana que ya está abierta la minimiza (vuelve a ser solo la burbuja).
     //   · La burbuja de un chat que abriste se queda (aunque ya no haya nada sin leer) hasta que la cierras con su ✕.
     //   · La ✕ de una burbuja la esconde; vuelve si esa persona escribe algo nuevo.

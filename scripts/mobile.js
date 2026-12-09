@@ -1,3 +1,9 @@
+// =====================================================================
+// 📱 CELULAR Y TABLET: dedos sobre el mundo, botones flotantes (espejo, girar, zoom, borrar mob) y pantalla compacta
+// (antes eran 4 archivos: mobile.js, mobile-block-fab.js, mobile-layout.js, mobile-zoom.js — se juntaron en uno; cada parte sigue igual, separada por su título)
+// =====================================================================
+
+// ######################################################################## mobile.js
 // ==========================================================
 // 📱 CELULAR (ACOSTADO) Y TABLET
 //
@@ -437,4 +443,228 @@
     })();
     detect();
     window.addEventListener('load', detect);
+})();
+
+// ######################################################################## mobile-block-fab.js
+// =====================================================================
+// 🪜 Botones flotantes de Espejo y Girar en el celular (escaleras y losas)
+// =====================================================================
+// En el celular no se ve la cinta de arriba con los botones Mirror / Rotate. Cuando el bloque de la casilla elegida es una
+// escalera o una losa, aparecen dos botones redondos arriba del botón de zoom (abajo a la derecha):
+//   · Girar  = lo mismo que el botón Rotate (rotateFromButton, scripts/tools.js).
+//   · Espejo = escalera: la voltea de izquierda a derecha (1↔2, 3↔4, como Mirror del portapapeles); losa: de abajo a arriba (1↔2),
+//              porque una losa no tiene lado izquierdo / derecho.
+// Con otra herramienta (Select, Move...) pasan al Lápiz para que se vea el bloque cambiado, igual que Rotate.
+(function () {
+    'use strict';
+    const body = document.body;
+    let root = null, bMirror = null, bRotate = null, last = '';
+    const tr = function (k, fb) { try { return (typeof window.tmsg === 'function' && window.tmsg(k, fb)) || fb; } catch (e) { return fb; } };
+    function heldFamily() {
+        try {
+            if (typeof hotbar === 'undefined' || !hotbar.slots || typeof slotIndex === 'undefined') return null;
+            const s = hotbar.slots[slotIndex];
+            if (!s || typeof window.variantFamilyFor !== 'function') return null;
+            const f = window.variantFamilyFor(s.type);
+            return (f === 'stair' || f === 'slab') ? f : null;
+        } catch (e) { return null; }
+    }
+    function build() {
+        root = document.createElement('div'); root.id = 'mbw-block-fab'; root.style.display = 'none';
+        const mk = function (id, icon) {
+            const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'bf-btn';
+            b.innerHTML = '<svg class="mbw-ic" aria-hidden="true" focusable="false"><use href="#' + icon + '"></use></svg>';   // (dibujo fijo del editor)
+            return b;
+        };
+        bMirror = mk('bf-mirror', 'ic-mirror'); bRotate = mk('bf-rotate', 'ic-rotate');
+        root.appendChild(bMirror); root.appendChild(bRotate);
+        document.body.appendChild(root);
+        root.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // los toques aquí no pintan en el mundo
+        bRotate.addEventListener('click', function (e) { e.stopPropagation(); if (typeof window.rotateFromButton === 'function') window.rotateFromButton(); });
+        bMirror.addEventListener('click', function (e) { e.stopPropagation(); mirror(); });
+        texts();
+    }
+    function texts() {
+        if (!root) return;
+        bMirror.title = tr('tooltip_mirror', 'Mirror'); bMirror.setAttribute('aria-label', bMirror.title);
+        bRotate.title = tr('tooltip_rotate', 'Rotate'); bRotate.setAttribute('aria-label', bRotate.title);
+    }
+    function mirror() {
+        const fam = heldFamily();
+        if (!fam) return false;
+        const copy = structuredClone(hotbar.slots[slotIndex]);
+        let ok = false;
+        if (fam === 'stair') ok = typeof window.flipBlockVariant === 'function' && window.flipBlockVariant(copy, 'h');
+        else {
+            const cur = Number(copy.states1);
+            const to = cur === 1 ? 2 : cur === 2 ? 1 : null;
+            if (to !== null && (!window.texturesMap || window.texturesMap[copy.type + '_' + to])) { copy.states1 = (typeof copy.states1 === 'string') ? String(to) : to; ok = true; }
+        }
+        if (!ok) return false;
+        if (typeof currentTool !== 'undefined' && !['pencil', 'bucket', 'line', 'rect-shape', 'circle'].includes(currentTool) && typeof selectTool === 'function') selectTool('pencil');
+        hotbar.slots[slotIndex] = copy;
+        if (typeof renderHotbarUI === 'function') renderHotbarUI();
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        return true;
+    }
+    function refresh() {
+        let small = false;
+        try { small = Math.min(screen.width, screen.height) <= 600; } catch (e) { /* nada */ }
+        const phone = body.classList.contains('is-phone') || (body.classList.contains('is-touch') && small);
+        const fam = phone ? heldFamily() : null;
+        const key = String(fam) + (typeof slotIndex !== 'undefined' ? ':' + slotIndex : '');
+        if (key === last && root) return;
+        last = key;
+        if (fam && !root) build();
+        if (root) root.style.display = fam ? 'flex' : 'none';
+    }
+    window.mbwBlockFab = { refresh: refresh, mirror: mirror };
+    window.addEventListener('mbw-lang-changed', texts);
+    setInterval(refresh, 250);
+    refresh();
+})();
+
+// ######################################################################## mobile-layout.js
+// =====================================================================
+// 📱 Orden de herramientas en el celular
+// =====================================================================
+// Para que la barra de herramientas de la izquierda no sea tan larga en el celular:
+//   · "Relación de aspecto" (ojo) se pasa a la pestaña View (grupo "Aspect ratio").
+//   · "Captura de pantalla" (cámara) se pasa a la izquierda del botón Download.
+// Son los MISMOS botones (solo se cambian de lugar), así que siguen funcionando igual. Desde la Snapshot 39 se mueven igual en la computadora.
+(function () {
+    'use strict';
+    const body = document.body;
+    const $ = (id) => document.getElementById(id);
+    let home = null;      // { aspect: next sibling, shots: next sibling }
+    function place() {
+        const side = $('toolbar-sidebar'), asp = $('tool-aspect'), shot = $('tool-screenshot');
+        const slot = $('view-aspect-slot'), dl = $('export-dropdown-container');
+        if (!side || !asp || !shot) return;
+        if (!home) home = { aspect: asp.nextSibling, shot: shot.nextSibling };
+        // (antes solo en el celular; ahora también en la computadora: el ojo va a View y la cámara junto a Download)
+        const phone = true;
+        body.classList.toggle('phone-tools-moved', phone);
+        if (phone) {
+            if (slot && asp.parentNode !== slot) { slot.appendChild(asp); asp.classList.add('ribbon-btn-large'); }
+            if (dl && dl.parentNode && shot.parentNode !== dl.parentNode) { dl.parentNode.insertBefore(shot, dl); shot.classList.add('tool-in-topbar'); }
+        } else {
+            if (asp.parentNode !== side) { asp.classList.remove('ribbon-btn-large'); side.insertBefore(asp, home.aspect && home.aspect.parentNode === side ? home.aspect : $('tool-shapes')); }
+            if (shot.parentNode !== side) { shot.classList.remove('tool-in-topbar'); side.appendChild(shot); }
+        }
+    }
+    try { new MutationObserver(place).observe(body, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* sin observador */ }
+    window.mbwPhoneToolsPlace = place;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', place); else place();
+    window.addEventListener('load', place);
+})();
+
+// =====================================================================
+// 🗑 Celular: botón para eliminar el mob seleccionado
+// =====================================================================
+// Con la herramienta Move, al tocar un mob queda seleccionado. En el celular no hay tecla Delete, así que aparece un botón rojo.
+(function () {
+    'use strict';
+    let btn = null, shown = false;
+    const tr = function (k, fb) { try { return (typeof window.tmsg === 'function' && window.tmsg(k, fb)) || fb; } catch (e) { return fb; } };
+    function phone() {
+        let small = false;
+        try { small = Math.min(screen.width, screen.height) <= 600; } catch (e) { /* nada */ }
+        return document.body.classList.contains('is-phone') || (document.body.classList.contains('is-touch') && small);
+    }
+    function build() {
+        btn = document.createElement('button'); btn.type = 'button'; btn.id = 'mbw-del-mob'; btn.style.display = 'none';
+        const t = document.createElement('span'); t.className = 'dm-txt';
+        btn.appendChild(t);
+        btn.insertAdjacentHTML('afterbegin', '<svg class="mbw-ic" aria-hidden="true" focusable="false"><use href="#ic-trash"></use></svg>');   // (dibujo fijo del editor)
+        document.body.appendChild(btn);
+        btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+        btn.addEventListener('click', function (e) { e.stopPropagation(); if (typeof window.mbwDeleteSelectedMob === 'function') window.mbwDeleteSelectedMob(); refresh(); });
+        texts();
+    }
+    function texts() { if (btn) { btn.querySelector('.dm-txt').textContent = tr('mob_delete_btn', 'Delete mob'); btn.title = tr('mob_delete_btn', 'Delete mob'); } }
+    function refresh() {
+        const on = phone() && typeof selectedMobKey !== 'undefined' && !!selectedMobKey && typeof mbwom !== 'undefined' && !!(mbwom.mobs && mbwom.mobs[selectedMobKey]);
+        if (on === shown && btn) return;
+        shown = on;
+        if (on && !btn) build();
+        if (btn) btn.style.display = on ? 'flex' : 'none';
+    }
+    window.mbwDelMobFab = { refresh: refresh };
+    window.addEventListener('mbw-lang-changed', texts);
+    setInterval(refresh, 250);
+})();
+
+// ######################################################################## mobile-zoom.js
+// =====================================================================
+// 🔍 Zoom flotante para el celular
+// =====================================================================
+// En el celular la barra de abajo (con el zoom) no se ve. Aquí hay un botón redondo abajo a la derecha:
+// al tocarlo salen un "−" a su izquierda y un "+" a su derecha (y arriba se ve el % de zoom). Se vuelven a esconder solos.
+// Usa las mismas funciones que la barra de abajo (zoomHUD), así que el zoom suave y el bloqueo de la relación de aspecto funcionan igual.
+(function () {
+    'use strict';
+    const body = document.body;
+    let root = null, main = null, minus = null, plus = null, pct = null, hideTimer = 0, open = false;
+    const tr = function (k, fb) { try { return (typeof window.tmsg === 'function' && window.tmsg(k, fb)) || fb; } catch (e) { return fb; } };
+
+    function build() {
+        root = document.createElement('div'); root.id = 'mbw-zoom-fab';
+        const mk = function (cls, txt) { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; return b; };
+        minus = mk('zf-side zf-minus', '−');
+        plus = mk('zf-side zf-plus', '+');
+        main = mk('zf-main', '');
+        main.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.2 15.2L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';   // (dibujo fijo, sin datos de nadie)
+        pct = document.createElement('span'); pct.className = 'zf-pct';
+        root.appendChild(minus); root.appendChild(main); root.appendChild(plus); root.appendChild(pct);
+        document.body.appendChild(root);
+        main.addEventListener('click', function (e) { e.stopPropagation(); setOpen(!open); });
+        minus.addEventListener('click', function (e) { e.stopPropagation(); step(-1); });
+        plus.addEventListener('click', function (e) { e.stopPropagation(); step(1); });
+        root.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // los toques aquí no pintan en el mundo
+        texts();
+    }
+    function texts() {
+        if (!root) return;
+        main.title = tr('tooltip_zoom_fab', 'Zoom'); main.setAttribute('aria-label', main.title);
+        minus.title = tr('tooltip_zoom_out', 'Zoom Out'); minus.setAttribute('aria-label', minus.title);
+        plus.title = tr('tooltip_zoom_in', 'Zoom In'); plus.setAttribute('aria-label', plus.title);
+    }
+    function paint() {
+        if (!root) return;
+        pct.textContent = (typeof currentZoom !== 'undefined' ? currentZoom : 100) + '%';
+        const atMin = typeof currentZoomIndex !== 'undefined' && currentZoomIndex <= 0;
+        const atMax = typeof currentZoomIndex !== 'undefined' && typeof ZOOM_LEVELS !== 'undefined' && currentZoomIndex >= ZOOM_LEVELS.length - 1;
+        minus.disabled = atMin; plus.disabled = atMax;
+    }
+    function arm() { clearTimeout(hideTimer); hideTimer = setTimeout(function () { setOpen(false); }, 3500); }
+    function setOpen(on) {
+        open = !!on;
+        root.classList.toggle('open', open);
+        main.setAttribute('aria-expanded', open ? 'true' : 'false');
+        clearTimeout(hideTimer);
+        if (open) { paint(); arm(); }
+    }
+    function step(d) {
+        if (typeof window.zoomHUD === 'function') window.zoomHUD(d);
+        paint(); arm();
+    }
+    function refresh() {
+        // celular = pantalla táctil con la pantalla física chica (un celular en vertical puede salir como "tablet" por lo ancho de las barras)
+        let small = false;
+        try { small = Math.min(screen.width, screen.height) <= 600; } catch (e) { /* nada */ }
+        const phone = body.classList.contains('is-phone') || (body.classList.contains('is-touch') && small);
+        body.classList.toggle('has-zoom-fab', phone);
+        if (phone && !root) build();
+        if (root) { root.style.display = phone ? '' : 'none'; if (!phone) setOpen(false); else paint(); }
+    }
+    // toca el mundo = se esconde
+    document.addEventListener('pointerdown', function (e) { if (open && root && !root.contains(e.target)) setOpen(false); }, true);
+    // la clase is-phone la pone mobile.js (puede cambiar al girar el celular)
+    try { new MutationObserver(refresh).observe(body, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* sin observador: se revisa al cargar */ }
+    window.addEventListener('mbw-lang-changed', texts);
+    // si el zoom cambia con los dedos, el % se actualiza
+    setInterval(function () { if (open) paint(); }, 400);
+    refresh();
+    window.mbwZoomFab = { refresh: refresh, isOpen: function () { return open; } };
 })();

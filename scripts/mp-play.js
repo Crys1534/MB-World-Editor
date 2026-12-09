@@ -427,7 +427,8 @@
             gm: Number(w.gamemode) || 0, it: (window.mbwPlay.net ? window.mbwPlay.net.heldId() : ''),
             uid: myUid(), p: M.role === 'host' ? 0 : (M.ping | 0), sel: w.selectedInventoryItem | 0,
             hp: Math.max(0, Math.round(Number(w.health) || 0)), fd: Math.max(0, Math.round(Number(w.food) || 0)), sk: mySkin(),
-            ar: armorOf(w), iv: (window.mbwPlay && window.mbwPlay.effect && window.mbwPlay.effect('invisibility')) ? 1 : 0, sw: (P && P.swimming) ? 1 : 0
+            ar: armorOf(w), iv: (window.mbwPlay && window.mbwPlay.effect && window.mbwPlay.effect('invisibility')) ? 1 : 0, sw: (P && P.swimming) ? 1 : 0,
+            mx: (window.mbwMMX && window.mbwMMX.netState) ? window.mbwMMX.netState() : undefined   // 🎮 (mod MegaMan X) soy X o Zero: qué cuadro
         });
     }
 
@@ -594,6 +595,7 @@
         if (t === 'juego_logros') { if (window.mbwAch) window.mbwAch.merge(d.t); return; }                                        // 🏆 la tabla entera (al entrar)
         if (t === 'juego_domar') { if (iMove(d) && mbwom.mobs && mbwom.mobs[d.id]) { mbwom.mobs[d.id].tamed = true; mbwom.mobs[d.id].tamedBy = 'player'; mbwom.mobs[d.id].target = null; } return; }
         if (t === 'juego_tiempo') { try { if (d.tim != null) mbwom.world.tim = Number(d.tim) || 0; } catch (e) { /* nada */ } return; }   // 🛏 alguien durmió: ya es de día
+        if (t === 'juego_mmx') { if (sceneOk(d) && d.peerId !== myPeer() && window.mbwMMX && window.mbwMMX.net) window.mbwMMX.net(d); return; }   // 🎮 (mod MegaMan X) los disparos y el sable de los demás
         if (t === 'juego_golem') { if (sceneOk(d) && window.mbwPlay && window.mbwPlay.golem) window.mbwPlay.golem.net(d); return; }   // 🛡 (mod Villagers) un invitado reparó al gólem
         if (t === 'juego_vill') { if (sceneOk(d) && d.peerId !== myPeer() && window.mbwPlay && window.mbwPlay.villNet) window.mbwPlay.villNet(d); return; }   // 🧑‍🌾 (mod Villagers) tradeos y curas
         if (t === 'juego_cria') { if (iMove(d) && window.mbwPlay && window.mbwPlay.feedMob) window.mbwPlay.feedMob(String(d.id), String(d.it)); return; }   // 🐄 un invitado le dio de comer a un mob
@@ -757,7 +759,7 @@
         r.gm = Number(d.gm) || 0; r.it = String(d.it || ''); r.uid = d.uid ? String(d.uid) : r.uid; r.ping = Number(d.p) || 0;
         r.hp = Number(d.hp); r.fd = Number(d.fd); r.sk = /^[0-9]{1,12}$/.test(String(d.sk || '')) ? String(d.sk) : '';
         r.ar = Array.isArray(d.ar) ? d.ar.slice(0, 4).map(function (q) { return Array.isArray(q) && typeof q[0] === 'string' ? [q[0].slice(0, 40), q[1] == null ? null : String(q[1]).slice(0, 40)] : null; }) : null;
-        r.iv = !!d.iv; r.sw = !!d.sw;
+        r.iv = !!d.iv; r.sw = !!d.sw; r.mx = (d.mx && typeof d.mx === 'object') ? d.mx : null;
         if (r.sel !== (d.sel | 0)) { r.selT = now; r.sel = d.sel | 0; }                  // (cambió de casilla: se muestra arriba de él un ratito)
         if (M.role === 'host' && r.uid && mbwom.world && mbwom.world.mbwePlayers && mbwom.world.mbwePlayers[r.uid]) {   // (dónde está, al momento)
             const rec = mbwom.world.mbwePlayers[r.uid];
@@ -793,6 +795,8 @@
             c2.imageSmoothingEnabled = false;
             c2.translate(sx, sy);
             c2.save();
+            if (r.mx && !r.iv && window.mbwMMX && window.mbwMMX.drawRemote && window.mbwMMX.drawRemote(c2, r.mx, r.h)) { /* 🎮 X o Zero */ }
+            else {
             if (r.sw && window.mbwPlay && window.mbwPlay.swimPose) window.mbwPlay.swimPose(c2, r.fl, ph);   // 🏊 nadando (mod Let's Swimm)
             else if (r.fl) c2.scale(-1, 1);
             if (r.h) c2.globalAlpha = 0.85;
@@ -810,6 +814,7 @@
             }
             if (!r.iv && r.it && window.mbwPlay && window.mbwPlay.drawHeld) { try { window.mbwPlay.drawHeld(c2, r.it, fi, pw, ph); } catch (e) { /* nada */ } }   // 🪓 lo que trae en la mano
             if (r.h) { c2.globalCompositeOperation = 'source-atop'; c2.fillStyle = 'rgba(255,0,0,0.35)'; c2.fillRect(-pw / 2, -ph, pw, ph); }
+            }
             c2.restore();
             if (r.iv) { c2.restore(); return; }                                // (invisible: sin nombre)
             // el nombre arriba de la cabeza

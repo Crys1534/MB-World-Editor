@@ -169,7 +169,7 @@ window.markPfpSynced = function(key, pfp) {
 };
 
 // (resetChatComposer, setReply, cancelReply y todo lo que dibuja el chat privado
-//  ahora viven en scripts/chat-dm.js)
+//  ahora viven en scripts/chat.js)
 
 window.setMpLimit = function(limit) {
     window.multiplayerPlayerLimit = limit;
@@ -1509,7 +1509,7 @@ function refreshAllSocialUI() {
     if (typeof window.refreshSocialBadges === 'function') window.refreshSocialBadges();
 }
 
-// (El menú "⋮" de la cabecera del chat vive ahora en scripts/chat-dm.js)
+// (El menú "⋮" de la cabecera del chat vive ahora en scripts/chat.js)
 
 // ==========================================
 // ✨ CONTROL DE BARRA LATERAL (WhatsApp Web)
@@ -1611,18 +1611,18 @@ window.closeMpSidebar = function() {
 // ✨ LÓGICA DEL CHAT Y RESPUESTAS (REPLY)
 // ==========================================
 
-// (setReply y cancelReply viven ahora en scripts/chat-dm.js)
+// (setReply y cancelReply viven ahora en scripts/chat.js)
 
 // ==========================================
 // ✉️ ENVIAR UN MENSAJE NUEVO a "partner" ({ uid, name, pfp })
-// Lo usan el chat grande (sendPrivateMessage) y el mini chat de las burbujas (scripts/mini-chat.js), así los dos guardan
+// Lo usan el chat grande (sendPrivateMessage) y el mini chat de las burbujas (scripts/chat.js), así los dos guardan
 // exactamente lo mismo. extra.replyTo = a qué mensaje responde (opcional). Devuelve true si se envió.
 // ==========================================
 window.dmSendTo = function(partner, text, extra) {
     text = String(text == null ? '' : text).trim();
     const myUID = localStorage.getItem('mbw_uid');
     if (!text || !partner || !partner.uid || !myUID) return false;
-    if (window.mbwIsGroup && window.mbwIsGroup(partner.uid)) return window.mbwGroupSend(partner.uid, text, extra);   // 👥 chat de grupo (scripts/chat-groups.js)
+    if (window.mbwIsGroup && window.mbwIsGroup(partner.uid)) return window.mbwGroupSend(partner.uid, text, extra);   // 👥 chat de grupo (scripts/chat.js)
     if (window.isBlocked(partner.uid)) {
         window.mpToast("🚫 Bloqueado", "Desbloquea a " + (partner.name || '') + " para escribirle.");
         return false;
@@ -1739,7 +1739,7 @@ window.sendPrivateMessage = function() {
 
 
 
-// (openPrivateChat, la lista de chats y todo el dibujo de la conversación viven ahora en scripts/chat-dm.js)
+// (openPrivateChat, la lista de chats y todo el dibujo de la conversación viven ahora en scripts/chat.js)
 
 // ==========================================
 // ✨ LISTENERS GLOBALES
@@ -1942,7 +1942,7 @@ window.startFriendListeners = function() {
 
 function initMultiplayerModule() {
     setTimeout(initPresenceSystem, 1000);
-    // (los eventos de la caja de escribir del chat privado -Enter, tamaño, "escribiendo"- los pone scripts/chat-dm.js)
+    // (los eventos de la caja de escribir del chat privado -Enter, tamaño, "escribiendo"- los pone scripts/chat.js)
 }
 
 if (document.readyState === "loading") {

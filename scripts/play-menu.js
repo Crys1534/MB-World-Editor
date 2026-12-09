@@ -202,6 +202,7 @@
         }));
         if (cur) btns.appendChild(btn('↺ ' + tr('pm_skin_default', 'Default'), 'pm-skin-def', function () { if (P() && P().setSkin) P().setSkin(''); show(page); }));
         r.title = tr('pm_skin_tip', 'Choose a skin from the skin gallery. Everyone in the game sees it, in every world.');
+        if (window.mbwMMX && window.mbwMMX.on && window.mbwMMX.on()) r.appendChild(window.mbwMMX.menuRow(btn, function () { show(page); }));   // 🎮 (mod MegaMan X) jugar como X o Zero
         return r;
     }
     function galleryOpen() { try { return !!(window.mbwSkinGallery && window.mbwSkinGallery.state && window.mbwSkinGallery.state.open); } catch (e) { return false; } }

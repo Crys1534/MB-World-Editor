@@ -1162,7 +1162,7 @@ document.addEventListener("contextmenu", function (e) {
     e.preventDefault();
 }, true);
 
-// Borra el mob seleccionado (tecla Delete o el botón 🗑 del celular, scripts/mobile-layout.js). Devuelve true si borró algo.
+// Borra el mob seleccionado (tecla Delete o el botón 🗑 del celular, scripts/mobile.js). Devuelve true si borró algo.
 function mbwDeleteSelectedMob() {
     if (!selectedMobKey || typeof mbwom === 'undefined' || !mbwom.mobs || !mbwom.mobs[selectedMobKey]) return false;
     // ✨ ADD HISTORY: Borrar Mob
