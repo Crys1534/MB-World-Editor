@@ -109,7 +109,7 @@
         const lim = Math.max(2, Number(window.multiplayerPlayerLimit) || 2);
         const acc = ACCESS.indexOf(window.multiplayerAccess) >= 0 ? window.multiplayerAccess : 'public';
         let h = '<div class="sw-label">' + esc(tr('sw_players', 'Players')) + '</div><div class="sw-seg sw-players">';
-        for (let n = 2; n <= 6; n++) h += '<button type="button" class="sw-seg-btn' + (n === lim ? ' on' : '') + '" data-n="' + n + '">' + n + '</button>';
+        for (let n = 2; n <= 12; n++) h += '<button type="button" class="sw-seg-btn' + (n === lim ? ' on' : '') + '" data-n="' + n + '">' + n + '</button>';
         h += '</div><div class="sw-label">' + esc(tr('sw_access', 'Access')) + '</div><div class="sw-seg sw-access">';
         ACCESS.forEach(a => { h += '<button type="button" class="sw-seg-btn' + (a === acc ? ' on' : '') + '" data-a="' + a + '">' + esc(accessText(a)) + '</button>'; });
         h += '</div><p class="sw-desc">' + esc(accessDesc(acc)) + '</p>';
@@ -168,7 +168,7 @@
     function renderSetup() { renderLeft(); renderRight(); }
 
     SW.setPlayers = function (n) {
-        n = Math.max(2, Math.min(6, Number(n) || 2));
+        n = Math.max(2, Math.min(12, Number(n) || 2));
         if (typeof window.setMpLimit === 'function') window.setMpLimit(n); else window.multiplayerPlayerLimit = n;
         window.multiplayerPlayerLimit = n;
         if (hosting() && window.myRoomRef) window.myRoomRef.update({ maxPlayers: n });

@@ -115,6 +115,14 @@
                 c.drawImage(tint(wool, wi * 22, 0, 22, 17, rgb), 0, 0, 22, 17, x, y + (f === 1 ? px : 0), w, h);
             }
         }
+        if (m.type === 'skeleton' && window.mbwPlaying && window.mbwPlay && window.mbwPlay.iconFor) {   // 🏹 jugando, el esqueleto trae su arco en la mano
+            try {
+                const bow = window.mbwPlay.iconFor('bow'), s = 11 * px;
+                c.save(); c.translate(x + 1 * px, y + 13 * px); c.rotate(-Math.PI / 4);
+                c.drawImage(bow, -s / 2, -s / 2, s, s);
+                c.restore();
+            } catch (e) { /* nada */ }
+        }
         if (m.type === 'wolf') {                                             // 🐺 cola (se mueve) y 🐶 collar
             const parts = strip('wolfparts');
             if (parts) {

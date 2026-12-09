@@ -436,6 +436,7 @@
    else mob[f.key] = spec.extra[f.key];
   });
   // 🧑‍🌾 (mod Villagers) un aldeano con oficio desde el Mob Browser: sus tradeos se arman cuando empieza a jugar
+  if (rawSpec && /^mcm_[a-z]+$/.test(rawSpec.vill || '') && mob.type === 'spawnskin' && window.mbwMcm && window.mbwMcm.kinds[rawSpec.vill.slice(4)]) { const T = window.mbwMcm.kinds[rawSpec.vill.slice(4)]; mob.mbweMC = { t: rawSpec.vill.slice(4), hs: 1 }; if (!mob.skin) mob.skin = Number(T.skin); mob.health = T.hp; if (T.aggro === 'hostile') mob.aggro = 'hostile'; }   // 🐈 (mod MC Mobs)
   if (rawSpec && /^mmx_(x|zero)$/.test(rawSpec.vill || '') && mob.type === 'spawnskin') { mob.mbweMMX = { c: rawSpec.vill.slice(4) }; if (!mob.skin && window.mbwMMX) mob.skin = Number(window.mbwMMX.skins[mob.mbweMMX.c]); if (!(Number(mob.health) > 20)) mob.health = 32; }   // 🎮 (mod MegaMan X) X o Zero
   else if (rawSpec && rawSpec.vill === 'golem' && mob.type === 'spawnskin') { mob.mbweGolem = { pc: 0, hx: Number(mob.x) || 0 }; mob.health = 100; mob.aggro = 'passive'; }   // 🛡 (mod Villagers) el gólem de hierro
   else if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') {
@@ -1932,6 +1933,21 @@
     if (!firstTarget) firstTarget = [id, null];
     if (sel && !sel.preset && sel.base === id) keepOk = true;
    });
+   // 🐈 (mod MC Mobs instalado en este mundo) bruja, chicken jockey, drowned y silverfish (Overworld), gato y ocelote (Animals), piglin (Nether)
+   if (window.mbwMcm && window.mbwMcm.worldOn()) {
+    window.mbwMcm.browserItems(dimension).forEach(function (V) {
+     const d = mk('div', 'mob-item selectable mob-villager mob-mcm');
+     d.dataset.mob = 'spawnskin'; d.dataset.vill = V.vill; d.title = V.name;
+     const im = document.createElement('img'); paintSkinImg(im, V.skin);
+     d.appendChild(im); d.appendChild(mk('span', 'mob-name', V.name));
+     d.onclick = function () {
+      window.previewMob('spawnskin');
+      if (S.spec) { S.spec.extra.skin = V.skin; if ('aggro' in S.spec.extra) S.spec.extra.aggro = 'passive'; S.spec.vill = V.vill; S.spec.health = V.hp; renderAll(); }
+      grid.querySelectorAll('.mob-item').forEach(function (n) { n.classList.toggle('selected', n === d); });
+     };
+     grid.appendChild(d);
+    });
+   }
    // 🎮 (mod MegaMan X) X y Zero
    if (dimension === 'MegaMan X' && window.mbwMMX && window.mbwMMX.browserItems) {
     window.mbwMMX.browserItems().forEach(function (V) {

@@ -17,8 +17,13 @@
     // ================================================================== 🧩 MODS (4.1 - Mods Update)
     //  El anfitrión del mapa / servidor (o tú, si juegas solo) instala o quita mods en Pausa > Server settings > Mods (o Pausa > Mods).
     //  Se guardan en el mundo (mbweMods: { id: true }) y en multijugador valen para todos los jugadores.
+    // 📁 la carpeta de cada mod (mods/<carpeta>/) y cuántas fotos de ejemplo trae (screenshot-1.png, screenshot-2.png...)
+    const MOD_DIRS = { treecap: 'Tree Capitator', privchest: 'Privated Chest', myzone: 'My Zone', orange: "Annoying Orangen't", swim: "Let's Swimm", morefuel: 'More Fuel', dmgnum: 'Damage Numbers',
+        dblchest: 'Double Chests', thirst: 'Thirst', replant: 'Replant', orescan: 'Ore Scanner', buildthis: 'Build This', healthbars: 'Health Bars', npcs: 'NPCs', doublejump: 'Double Jump', shop: 'Shop',
+        villagers: 'Villagers', megamanx: 'MegaMan X', wither: 'Wither', backgrounds: 'Backgrounds', betterf3: 'Better F3', bettermobs: 'Better Mobs', mcmobs: 'MC Mobs' };
+    const MOD_SHOTS = { treecap: 1, privchest: 1, myzone: 1, orange: 1, swim: 1, morefuel: 1, dmgnum: 1, dblchest: 1, thirst: 1, replant: 1, orescan: 1, buildthis: 1, healthbars: 1, npcs: 1, doublejump: 1, shop: 1, villagers: 2, megamanx: 2, wither: 1, backgrounds: 1, betterf3: 1, bettermobs: 2, mcmobs: 1 };   // 🖼 fotos de ejemplo: mods/<carpeta>/screenshot-N.png
     const MODS = [
-        { id: 'treecap', icon: ['IronAxe'], name: ['mod_treecap', 'Tree Capitator'], desc: ['mod_treecap_d', 'Break one log and the whole trunk of the tree falls by itself, from the bottom up.'] },
+        { id: 'treecap', icon: ['IronAxe'], name: ['mod_treecap', 'Tree Capitator'], desc: ['mod_treecap_d', 'Break one log of a natural tree and the whole trunk falls by itself. Wood in your buildings is never cut down.'] },
         { id: 'privchest', icon: ['chest'], name: ['mod_privchest', 'Privated Chest'], desc: ['mod_privchest_d', 'Protect chests, furnaces, crafting tables and more with a sign: only you can open them.'] },
         { id: 'myzone', icon: ['b'], name: ['mod_myzone', 'My Zone'], desc: ['mod_myzone_d', 'A shop to buy protection blocks with XP levels (5x5, 10x10, 20x20). Nobody else can break or place blocks in your zone.'] },
         { id: 'orange', icon: ['or'], name: ['mod_orange', 'Annoying Orangen\'t'], desc: ['mod_orange_d', 'Your health and hunger bars show exactly how much the food in your hand restores. Golden apples work like in Minecraft, and you can craft the Enchanted Golden Apple (8 gold blocks + 1 apple).'] },
@@ -39,7 +44,8 @@
         { id: 'wither', icon: ['ssd'], name: ['mod_wither', 'Wither'], desc: ['mod_wither_d', 'The Wither boss from Minecraft. Build a T of 4 soul sand and put 3 mob heads on top: it charges up, explodes and flies after everything that is not undead, shooting wither skulls. Below half health it gets armor (arrows bounce off). Drops an Ender Gem and lots of experience.'] },
         { id: 'backgrounds', icon: ['bdr'], name: ['mod_backgrounds', 'Backgrounds'], desc: ['mod_backgrounds_d', 'A background layer behind the blocks: put any block there (it looks 33% darker, except the Backdrop blocks). Switch layers with the button next to the hotbar (or B). It is not saved in the world file (the original game never sees it): only this editor shows it.'] },
         { id: 'betterf3', icon: ['clock'], name: ['mod_betterf3', 'Better F3'], desc: ['mod_betterf3_d', 'Press F3 while playing to see the debug screen: version, FPS, coordinates, speed, state, the blocks around you, what you hold, the day, the seed, every entity and the world size.'] },
-        { id: 'bettermobs', icon: ['rf'], name: ['mod_bettermobs', 'Better Mobs'], desc: ['mod_bettermobs_d', 'Smarter monsters: zombies lunge, grab you and bite (press left-right quickly to push them away), spiders make long jumps and stick to you until you hit them, endermen can throw you up into the air, and creepers sometimes make a huge explosion (with pixel art effects).'] }
+        { id: 'bettermobs', icon: ['rf'], name: ['mod_bettermobs', 'Better Mobs'], desc: ['mod_bettermobs_d', 'Smarter monsters: zombies lunge, grab you and bite (press left-right quickly to push them away), spiders make long jumps and stick to you until you hit them, endermen can throw you up into the air, and creepers sometimes make a huge explosion (with pixel art effects).'] },
+        { id: 'mcmobs', icon: ['egg'], name: ['mod_mcmobs', 'MC Mobs'], desc: ['mod_mcmobs_d', 'Minecraft mobs: witch, chicken jockey, drowned, piglin (barter with gold), silverfish, cat (tame it with fish) and ocelot. They act like in Minecraft and spawn on their own. Also includes everything from the Villagers and Wither mods.'] }
     ];
     const MOD_IDS = {}; MODS.forEach(function (m) { MOD_IDS[m.id] = 1; });
     function cleanMods(m) { const o = {}; if (m && typeof m === 'object') Object.keys(m).forEach(function (k) { if (MOD_IDS[k] && m[k]) o[k] = true; }); return o; }
@@ -78,7 +84,7 @@
     }
 
     window.mbwPlay.mods = {
-        list: function () { return MODS.map(function (m) { return { id: m.id, icon: m.icon, name: tr(m.name[0], m.name[1]), desc: tr(m.desc[0], m.desc[1]), on: modOn(m.id) }; }); },
+        list: function () { return MODS.map(function (m) { const dir = MOD_DIRS[m.id] || m.id, n = MOD_SHOTS[m.id] || 0, shots = []; for (let i = 1; i <= n; i++) shots.push('mods/' + encodeURIComponent(dir) + '/screenshot-' + i + '.png'); return { id: m.id, icon: m.icon, name: tr(m.name[0], m.name[1]), desc: tr(m.desc[0], m.desc[1]), on: modOn(m.id), dir: dir, shots: shots }; }); },
         on: modOn, set: setMod, canEdit: modBoss,
         zoneShop: zoneShopOpen, zones: function () { return JSON.parse(JSON.stringify(zoneTable())); }, fuelOf: fuelOf,
         scanPick: scanPickOpen, scan: function (id) { if (id !== undefined) scanSet(id); return { ore: S.scan, hits: (S.scanHits || []).map(function (h) { return [h[0], h[1]]; }) }; },

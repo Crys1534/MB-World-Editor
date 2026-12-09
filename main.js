@@ -508,6 +508,8 @@ function paintWorldBackground(tctx, tw, th) {
     }
     tctx.fillStyle = sky;
     tctx.fillRect(0, 0, tw, th);
+    // 🌅 jugando: el amanecer y el atardecer (el cielo se pinta de naranja, rosa y morado cerca del horizonte, y brilla alrededor del sol)
+    if (window.mbwPlaying && (typeof mbwom === 'undefined' || (mbwom.currentScene || 1) === 1)) { try { paintSkyGlow(tctx, tw, th); } catch (e) { /* nada */ } }
 
     let cS = 1;
     if (typeof mbwom !== 'undefined') {
@@ -600,6 +602,28 @@ window.mbwSkyTime = function () {
     if (window.mbwPlaying && window.mbwPlay && typeof window.mbwPlay.dayFrac === 'function') b += window.mbwPlay.dayFrac() / 100;   // (jugando: va avanzando poco a poco)
     return b;
 };
+// 🌅 el atardecer (hora ~47, cuando oscurece) y el amanecer (hora ~96, cuando aclara): cuánto brilla, de 0 a 1
+window.mbwSkyGlow = function () {
+    const T = window.mbwSkyTime() * 100 % 100;
+    const set = Math.max(0, 1 - Math.abs(T - 47) / 9), rise = Math.max(0, 1 - Math.min(Math.abs(T - 96), Math.abs(T + 100 - 96)) / 8);
+    return { g: Math.max(set, rise), set: set >= rise };
+};
+function paintSkyGlow(tctx, tw, th) {
+    const G = window.mbwSkyGlow(), g = G.g; if (!(g > 0.01)) return;
+    const k = (window.mbwPlay && typeof window.mbwPlay.nightAlpha === 'function') ? Math.max(0, Math.min(1, window.mbwPlay.nightAlpha() / .88)) : 0;
+    const base = [0x73 * (1 - k), 0x85 * (1 - k), 0xB9 * (1 - k)], dim = 1 - k * .55;
+    const mix = (c, t, f) => 'rgb(' + c.map((v, i) => Math.round(v + (t[i] * dim - v) * f)).join(',') + ')';
+    const top = G.set ? [70, 48, 120] : [80, 70, 150], mid = G.set ? [235, 92, 110] : [240, 130, 150], hor = G.set ? [255, 140, 55] : [255, 190, 110];
+    const gr = tctx.createLinearGradient(0, 0, 0, th);
+    gr.addColorStop(0, mix(base, top, g * .7)); gr.addColorStop(.5, mix(base, mid, g * .8)); gr.addColorStop(.82, mix(base, hor, g)); gr.addColorStop(1, mix(base, hor, g));
+    tctx.fillStyle = gr; tctx.fillRect(0, 0, tw, th);
+    // (y un brillo alrededor del sol)
+    const b = window.mbwSkyTime(), kk = th / 600, a = (1.5 + (b + .2544) % 1 * -2.193) * Math.PI;
+    const x = 241 * kk * Math.cos(a) + tw / 2, y = -241 * kk * Math.sin(a) + 310 * kk, R = th * .55;
+    const rg = tctx.createRadialGradient(x, y, 0, x, y, R);
+    rg.addColorStop(0, 'rgba(255,200,110,' + (.55 * g * dim).toFixed(3) + ')'); rg.addColorStop(.4, 'rgba(255,140,70,' + (.25 * g * dim).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(255,120,60,0)');
+    tctx.fillStyle = rg; tctx.fillRect(0, 0, tw, th);
+}
 function paintSkyBodies(tctx, tw, th) {
     const ok = (i) => i && i.complete && i.naturalWidth > 0;
     const b = window.mbwSkyTime(), k = th / 600;

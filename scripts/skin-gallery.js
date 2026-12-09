@@ -686,6 +686,15 @@
         }
         const cv = document.createElement('canvas'); cv.width = 16; cv.height = 22; cv.className = 'sg-pv-cv'; stage.appendChild(cv);
         p.appendChild(stage);
+        // 🎞 la skin animada (caminar, picar, saltar...) con la tira de sus 17 cuadros
+        let anim = null;
+        if (window.mbwSkinAnim) {
+            const strip = document.createElement('canvas'); strip.className = 'skan-strip';
+            anim = window.mbwSkinAnim.attach(cv, function () { return typeof window.getSpawnskinImage === 'function' ? window.getSpawnskinImage(it.id) : null; }, { strip: strip, anim: st.anim || 'all' });
+            const ctr = window.mbwSkinAnim.controls(anim);
+            ctr.addEventListener('click', function () { st.anim = anim.anim; });
+            p.appendChild(ctr); p.appendChild(strip);
+        }
         const nm = document.createElement('div'); nm.className = 'sg-pv-name'; nm.textContent = it.name || tr('sg_unnamed', 'Skin'); p.appendChild(nm);
         const au = document.createElement('div'); au.className = 'sg-pv-author'; au.textContent = it.author ? tr('sg_by', 'by {name}').replace('{name}', it.author) : ''; p.appendChild(au);
         const idl = document.createElement('div'); idl.className = 'sg-pv-id'; idl.textContent = 'ID ' + it.id; p.appendChild(idl);
@@ -701,7 +710,7 @@
         const tip = document.createElement('div'); tip.className = 'sg-pv-tip';
         tip.textContent = st.pick ? tr('sg_pv_tip_use', 'Tip: double-click a skin to use it.') : tr('sg_pv_tip_place', 'Tip: double-click a skin to place it.');
         p.appendChild(tip);
-        paintThumb(cv, it.id);
+        if (!anim) paintThumb(cv, it.id); else if (!window.getSpawnskinImage(it.id)) { try { if (typeof skinWaiters !== 'undefined') (skinWaiters[it.id] = skinWaiters[it.id] || []).push(function () { anim.redraw(); }); } catch (e) { /* nada */ } }
     }
 
     function renderResults() {

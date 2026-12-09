@@ -8,13 +8,15 @@
     const K = window.mbwPlayK; if (!K) return;
     const MI = K.MI;
     const {
-        FPS, LOGS, S, W, fg, mineBlock, modOn, zoneBlocks
+        FPS, S, W, fg, mineBlock, modOn, zoneBlocks
     } = K;
 
     // ------------------------------------------------------------------ 🪓 Tree Capitator
     //  Al romper un tronco, los troncos del mismo árbol que están arriba (y a los lados, en ramas) se rompen solos, de abajo hacia arriba.
+    //  SOLO en árboles de verdad: el tronco de árbol (Tree Wood, el que no es sólido, el que traen los árboles que salen solos o que
+    //  crecen de un brote) y con hojas arriba. La madera de las construcciones (Wood sólida, tablas...) no se tumba toda de golpe.
     function treecapStart(x, y, t) {
-        if (!modOn('treecap') || !LOGS[t]) return;
+        if (!modOn('treecap') || t !== 'wd1') return;
         const seen = {}, out = [], q = [[x, y]];
         seen[x + ',' + y] = 1;
         while (q.length && out.length < 160) {
@@ -28,6 +30,8 @@
             }
         }
         if (!out.length) return;
+        const leaf = (a, b) => { const t0 = fg(a, b); return typeof t0 === 'string' && t0.slice(0, 2) === 'lv'; };   // (¿tiene hojas? entonces es un árbol)
+        if (!out.concat([[x, y]]).some(function (p) { return leaf(p[0], p[1] + 1) || leaf(p[0] - 1, p[1]) || leaf(p[0] + 1, p[1]) || leaf(p[0], p[1] + 2); })) return;
         out.sort(function (a, b) { return a[1] - b[1] || Math.abs(a[0] - x) - Math.abs(b[0] - x); });
         S.treecap = { list: out, t: t, next: 0 };
     }

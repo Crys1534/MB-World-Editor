@@ -235,7 +235,7 @@
             mapName: String(window.mpSelectedMapName || 'World').slice(0, 40),
             desc: String(window.mpRoomDesc || '').slice(0, 120),
             access: ['public', 'friends_only', 'private'].indexOf(window.multiplayerAccess) >= 0 ? window.multiplayerAccess : 'public',
-            max: Math.max(2, Math.min(6, Number(window.multiplayerPlayerLimit) || 5)),
+            max: Math.max(2, Math.min(12, Number(window.multiplayerPlayerLimit) || 5)),
             perms: Object.assign({}, window.mpEditPerms || {}), levels: Object.assign({}, window.mpPermLevels || {}),
             permWorld: window.mpPermWorldKey || null
         };
@@ -513,7 +513,7 @@
             window.mpSelectedMapThumb = meta.mapThumb || null;
             window.mpSelectedMapData = null;
             window.multiplayerAccess = meta.access || 'public';
-            window.multiplayerPlayerLimit = Math.max(2, Math.min(6, Number(meta.max) || 5));
+            window.multiplayerPlayerLimit = Math.max(2, Math.min(12, Number(meta.max) || 5));
             st.last = hash(json); st.lastAt = 0; st.started = 0;      // (recién bajado: no se vuelve a subir si nada cambia)
             window.hostMultiplayerSession({ perms: meta.perms || {}, levels: meta.levels || {}, desc: meta.desc || '', slot: k, slotOwner: { uid: meta.ownerUid || null, name: meta.ownerName || 'Player' }, server: true });
             if (meta.permWorld) window.mpPermWorldKey = meta.permWorld;

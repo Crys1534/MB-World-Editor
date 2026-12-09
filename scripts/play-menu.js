@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     const tr = function (k, fb) { try { return (typeof window.tmsg === 'function' && window.tmsg(k, fb)) || fb; } catch (e) { return fb; } };
-    const MAX = 6;
+    const MAX = 12;
     let root = null, page = 'main', tabEl = null, tabTimer = 0;
     const el = function (tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const M = function () { return window.mbwMpPlay || null; };
@@ -81,7 +81,14 @@
         document.body.appendChild(root);
     }
     function btn(label, cls, fn) { const b = el('button', 'pm-btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); return b; }
+    // (al volver a dibujar la misma pantalla, por ejemplo al instalar un mod, la lista se queda donde estaba: no brinca hasta arriba)
     function show(p) {
+        const keep = [];
+        if (root && page === p) root.querySelectorAll('.pm-left, .pm-box, .pm-right, .pm-mods-list, .pm-form').forEach(function (e, i) { if (e.scrollTop) keep.push([e.className, i, e.scrollTop]); });
+        showPage(p);
+        if (keep.length && root) { const L = root.querySelectorAll('.pm-left, .pm-box, .pm-right, .pm-mods-list, .pm-form'); keep.forEach(function (k) { const e = L[k[1]]; if (e && e.className === k[0]) e.scrollTop = k[2]; }); }
+    }
+    function showPage(p) {
         page = p;
         if (!root) build();
         root.textContent = '';
@@ -140,7 +147,7 @@
         playerRows(pl, true);
         clearInterval(tabTimer);
         tabTimer = setInterval(function () { if (root && root.style.display !== 'none') playerRows(pl, true); }, 2000);
-        const first = left.querySelector('button'); if (first && !document.body.classList.contains('is-touch')) setTimeout(function () { try { first.focus(); } catch (e) { /* nada */ } }, 0);
+        const first = left.querySelector('button'); if (first && !document.body.classList.contains('is-touch')) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) { /* nada */ } }, 0);
     }
     // 🏆 Logros de todos los que alguna vez jugaron en este mundo, de más a menos. Clic en un jugador = ver cuáles tiene.
     let achOpen = null;
@@ -174,22 +181,27 @@
         return box;
     }
     // 🧑 Skin: se elige de la galería de skins (la ven todos; se recuerda en este navegador para todos los mundos)
+    let skinAnimSel = 'all';
     function skinRow() {
         const r = el('div', 'pm-skin pm-skin-big');
         r.appendChild(el('div', 'pm-skin-name', String(localStorage.getItem('mbw_username') || 'Player')));
         const cur = (P() && P().skin) ? P().skin() : '';
         const pv = el('canvas', 'pm-skin-pv'); pv.width = 16; pv.height = 22;
         const btns = el('div', 'pm-skin-btns');
+        const sheetNow = function () { const id = (P() && P().skin) ? P().skin() : ''; const sk = id && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(id) : null; return sk || (P() && P().frank); };
         const drawPv = function () {
             const cx = pv.getContext('2d'); cx.clearRect(0, 0, 16, 22); cx.imageSmoothingEnabled = false;
-            const id = (P() && P().skin) ? P().skin() : '';
-            const sk = id && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(id) : null;
-            const im = sk || (P() && P().frank);
+            const id = (P() && P().skin) ? P().skin() : '', im = sheetNow();
             if (im && (im.naturalWidth || im.width)) cx.drawImage(im, 0, 0, 16, 22, 0, 0, 16, 22);
             else if (id) setTimeout(drawPv, 400);
         };
-        drawPv();
         r.appendChild(pv);
+        if (window.mbwSkinAnim) {                                          // 🎞 tu skin animada: Todas / Caminar / Picar / Saltar...
+            const an = window.mbwSkinAnim.attach(pv, sheetNow, { anim: skinAnimSel });
+            const ct = window.mbwSkinAnim.controls(an); ct.classList.add('pm-skan');
+            ct.addEventListener('click', function () { skinAnimSel = an.anim; });
+            r.appendChild(ct);
+        } else drawPv();
         r.appendChild(btns);
         btns.appendChild(btn('🧑 ' + tr('pm_skin', 'Skin'), 'pm-skin-btn', function () {
             if (typeof window.openSkinGallery !== 'function') return;
@@ -315,7 +327,7 @@
                 ds.addEventListener('change', function () { const v = ds.value.trim().slice(0, 120); window.mpRoomDesc = v; if (ref) ref.update({ desc: v }); });
                 A(['paper'], tr('pm_world_desc', 'Description (server list)'), ds);
                 const cur = Math.max(2, Math.min(MAX, Number(window.multiplayerPlayerLimit) || 2));
-                A(['compass'], tr('pm_max_players', 'Players at the same time (max 6)'), select([2, 3, 4, 5, 6].map(function (n) { return [n, String(n)]; }), cur, function (v) {
+                A(['compass'], tr('pm_max_players12', 'Players at the same time (max 12)'), select([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return [n, String(n)]; }), cur, function (v) {
                     const n = Math.max(2, Math.min(MAX, Number(v) || 2));
                     let done = false;
                     try { if (window.mbwServerWizard && window.mbwServerWizard.setPlayers) { window.mbwServerWizard.setPlayers(n); done = true; } } catch (e) { done = false; }
@@ -380,6 +392,7 @@
     let edMenu = null;
     window.mbwEditorMods = function (menu) {
         edMenu = menu || edMenu; if (!edMenu) return;
+        const sc0 = edMenu.scrollTop, ls0 = (edMenu.querySelector('.mods-ed-list') || {}).scrollTop || 0;   // (que no brinque hasta arriba)
         const MD = P() && P().mods; edMenu.textContent = '';
         if (!MD) return;
         const guest = (typeof isMultiplayer !== 'undefined' && isMultiplayer) && (typeof isHost !== 'undefined' && !isHost);
@@ -387,12 +400,14 @@
         const head = el('div', 'mods-ed-head');
         head.appendChild(el('b', null, '🧩 ' + tr('pm_tab_mods', 'Mods')));
         head.appendChild(el('span', null, guest ? tr('mods_ed_guest', 'Only the host of this map can install mods.') : tr('mods_ed_note', 'Mods installed here are saved in this map and work when you (or anyone) play it.')));
+        head.appendChild(viewBar(function () { window.mbwEditorMods(); }));
         edMenu.appendChild(head);
-        const list = el('div', 'addons-list mods-ed-list');
+        const list = el('div', 'addons-list mods-ed-list pm-mods-list' + (modsView() === 'grid' ? ' grid' : ''));
         MD.list().forEach(function (m) {
             const r = el('div', 'addon-item mods-ed-item' + (m.on ? ' on' : '')); r.dataset.mod = m.id;
             const ic = el('div', 'addon-icon mods-ed-ic'); ic.appendChild(ico(m.icon[0], m.icon[1])); r.appendChild(ic);
-            const tx = el('div', 'addon-info'); tx.appendChild(el('div', 'addon-title', m.name)); tx.appendChild(el('div', 'addon-desc', m.desc)); r.appendChild(tx);
+            const tx = el('div', 'addon-info'); tx.appendChild(el('div', 'addon-title', m.name)); tx.appendChild(el('div', 'addon-desc mods-desc2', m.desc)); r.appendChild(tx);
+            r.appendChild(infoBtn(m, can, function () { window.mbwEditorMods(); }));
             if (MODJOB[m.id]) {
                 const j = MODJOB[m.id], pc = modJobPct(j), pg = el('div', 'pm-mod-prog' + (j.on ? '' : ' un')); pg.dataset.job = m.id;
                 const fill = el('i'); fill.style.width = pc + '%'; pg.appendChild(fill);
@@ -407,18 +422,74 @@
             list.appendChild(r);
         });
         edMenu.appendChild(list);
+        edMenu.scrollTop = sc0; list.scrollTop = ls0;
     };
+    // 🧩 la lista de mods en Lista o en Cuadrícula (se recuerda en este navegador)
+    function modsView() { try { return localStorage.getItem('mbw_mods_view') === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } }
+    function viewBar(redo) {
+        const bar = el('div', 'pm-mods-view');
+        [['list', '☰ ' + tr('mods_view_list', 'List')], ['grid', '▦ ' + tr('mods_view_grid', 'Grid')]].forEach(function (q) {
+            const b = el('button', 'pm-mv-btn' + (modsView() === q[0] ? ' on' : ''), q[1]); b.type = 'button';
+            b.addEventListener('click', function (e) { e.stopPropagation(); try { localStorage.setItem('mbw_mods_view', q[0]); } catch (er) { /* nada */ } redo(); });
+            bar.appendChild(b);
+        });
+        return bar;
+    }
+    function infoBtn(m, can, redo) {
+        const b = el('button', 'pm-mod-info', 'ℹ'); b.type = 'button'; b.title = tr('mods_info', 'See all the info');
+        b.addEventListener('click', function (e) { e.stopPropagation(); openModInfo(m, can, redo); });
+        return b;
+    }
+    // ℹ la ventana con TODO lo del mod: su dibujo, la descripción completa y fotos de ejemplo
+    function openModInfo(m, can, redo) {
+        const old = document.querySelector('.mod-info-ov'); if (old) old.remove();
+        const ov = el('div', 'mod-info-ov'), bx = el('div', 'mod-info');
+        const hd = el('div', 'mod-info-hd'); const ic = ico(m.icon[0], m.icon[1]); ic.className = 'mod-info-ic'; hd.appendChild(ic);
+        const tt = el('div', 'mod-info-tt'); tt.appendChild(el('b', null, m.name)); tt.appendChild(el('span', 'mod-info-st' + (m.on ? ' on' : ''), m.on ? '✓ ' + tr('mods_installed', 'Installed') : tr('mods_off', 'Not installed'))); hd.appendChild(tt);
+        const x = el('button', 'mod-info-x', '✕'); x.type = 'button'; hd.appendChild(x);
+        bx.appendChild(hd);
+        bx.appendChild(el('p', 'mod-info-desc', m.desc));
+        if (m.shots && m.shots.length) {
+            const sh = el('div', 'mod-info-shots');
+            m.shots.forEach(function (src) {
+                const im = document.createElement('img'); im.src = src; im.alt = m.name; im.loading = 'lazy';
+                im.addEventListener('error', function () { im.remove(); if (!sh.querySelector('img')) sh.remove(); });
+                im.addEventListener('click', function (e) { e.stopPropagation(); im.classList.toggle('big'); });
+                sh.appendChild(im);
+            });
+            bx.appendChild(sh);
+        }
+        const ft = el('div', 'mod-info-ft');
+        if (can && !MODJOB[m.id]) {
+            const b = el('button', 'mod-info-btn' + (m.on ? ' on' : ''), m.on ? tr('mods_uninstall', 'Uninstall') : tr('mods_install', 'Install')); b.type = 'button';
+            b.addEventListener('click', function (e) { e.stopPropagation(); close(); modJobStart(m.id, !m.on); redo(); });
+            ft.appendChild(b);
+        }
+        bx.appendChild(ft);
+        ov.appendChild(bx);
+        function close() { ov.remove(); document.removeEventListener('keydown', key, true); }
+        function key(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else e.stopPropagation(); }
+        x.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+        ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+        ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (n) { ov.addEventListener(n, function (e) { e.stopPropagation(); }); });
+        document.addEventListener('keydown', key, true);
+        document.body.appendChild(ov);
+    }
     function modsBox() {
         const box = el('div', 'pm-mods');
         const MD = P() && P().mods;
         if (!MD) return box;
         const can = MD.canEdit();
         box.appendChild(el('div', 'pm-mods-note', can ? tr('mods_note_host', 'Install mods in this world. Only you (the host) can install or uninstall them; every player gets their benefits.') : tr('mods_note_guest', 'Mods installed in this world by the host. Everyone gets their benefits.')));
+        box.appendChild(viewBar(function () { show(page); }));
+        const grid = modsView() === 'grid', L0 = el('div', 'pm-mods-list' + (grid ? ' grid' : ''));
+        box.appendChild(L0);
         MD.list().forEach(function (m) {
             const r = el('div', 'pm-mod' + (m.on ? ' on' : ''));
             r.dataset.mod = m.id;
             r.appendChild(ico(m.icon[0], m.icon[1]));
-            const tx = el('div', 'pm-mod-tx'); tx.appendChild(el('b', null, m.name)); tx.appendChild(el('span', null, m.desc)); r.appendChild(tx);
+            const tx = el('div', 'pm-mod-tx'); tx.appendChild(el('b', null, m.name)); tx.appendChild(el('span', 'mods-desc2', m.desc)); r.appendChild(tx);
+            r.appendChild(infoBtn(m, can, function () { show(page); }));
             if (can && MODJOB[m.id]) {                                       // (instalándose: la barra)
                 const j = MODJOB[m.id], pc = modJobPct(j), pg = el('div', 'pm-mod-prog' + (j.on ? '' : ' un')); pg.dataset.job = m.id;
                 const fill = el('i'); fill.style.width = pc + '%'; pg.appendChild(fill);
@@ -429,7 +500,7 @@
                 if (m.on) b.title = tr('mods_uninstall_tip', 'Click to uninstall');
                 r.appendChild(b);
             } else r.appendChild(el('span', 'pm-mod-st' + (m.on ? ' on' : ''), m.on ? '✓ ' + tr('mods_installed', 'Installed') : tr('mods_off', 'Not installed')));
-            box.appendChild(r);
+            L0.appendChild(r);
             // 🤖 (mod NPCs) cuántos y qué tan difíciles
             if (m.id === 'npcs' && m.on && can && !MODJOB[m.id] && P().npc) {
                 const N = P().npc, c = N.cfg(), row = el('div', 'pm-mod-cfg');
@@ -443,7 +514,7 @@
                 };
                 mk(tr('npc_count', 'How many'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (v) { return [v, String(v)]; }), c.n, function (v) { N.setCfg({ n: Number(v) }); });
                 mk(tr('npc_diff', 'Difficulty'), [['easy', tr('diff_easy', 'Easy')], ['normal', tr('diff_normal', 'Normal')], ['hard', tr('diff_hard', 'Hard')]], c.diff, function (v) { N.setCfg({ diff: v }); });
-                box.appendChild(row);
+                L0.appendChild(row);
             }
         });
         return box;

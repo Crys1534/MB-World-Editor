@@ -40,6 +40,7 @@
     const mmxSoak = mmx('mmxSoak', null);   // 🎮 (mod MegaMan X) los corazones azules de Zero
     const bmobHook = mmx('bmobHook', null), bmobStep = mmx('bmobStep', null), creeperBoom = mmx('creeperBoom', null);   // 👾 (mod Better Mobs)
     function creeperPower(c) { const p = typeof MI.creeperPower === 'function' ? MI.creeperPower(c) : null; return p > 0 ? p : (c.charged ? 8 : 4); }
+    const mcmHook = mmx('mcmHook', null), mcmUse = mmx('mcmUse', false), mcmMined = mmx('mcmMined', null), mcmDied = mmx('mcmDied', null), mcmNight = mmx('mcmNight', null), mcmSpawnNat = mmx('mcmSpawnNat', null);   // 🐈 (mod MC Mobs)
     const bgAct = mmx('bgAct', false), bgRight = mmx('bgRight', false), bgLeft = mmx('bgLeft', false);   // 🖼 (mod Backgrounds)
     const D = window.MB_PLAY_DATA || { blocks: {}, mobs: {} };
     const FPS = 50;                                   // el juego corre a 50 pasos por segundo (Main.js: set_fps(50))
@@ -774,7 +775,9 @@
                 if (P.wasFallingSpeed > migSpeed(6)) { w.ySpeed = .78 * Math.max(0, P.wasFallingSpeed - migSpeed(5)); P.wasFallingSpeed = 0; w.worldY -= w.ySpeed / 2 / 30; snd('slimeblockjump'); }
                 else w.ySpeed = 0;
             }
-            if (P.wasFallingSpeed > migSpeed(23)) {                // daño por caída
+            const djSafe = P.djUsed && P.djTop != null && P.djTop - (-w.worldY) <= 5.6;   // 🦘 (mod Double Jump) caer de lo alto del doble salto (hasta 5 bloques) no lastima
+            P.djTop = null;
+            if (P.wasFallingSpeed > migSpeed(23) && !djSafe) {    // daño por caída
                 P.wasFallingSpeed -= migSpeed(14);
                 let bb = 0, big = false, dmg = 0;
                 while (P.wasFallingSpeed >= 0) { bb += 2; if (bb > 10) big = true; ++dmg; P.wasFallingSpeed -= Math.max(migSpeed(11 - bb), migSpeed(1)); }
@@ -916,7 +919,8 @@
             // 🦘 (mod Double Jump) en el aire, volver a presionar saltar = otro salto (uno solo hasta tocar el suelo)
             const upNow = !!key2('up');
             if (!P.falling) P.djUsed = false;
-            else if (upNow && !P.upPrev && !P.djUsed && c && modOn('doublejump')) doubleJump(w, P, bx, by);   // (mods/doublejump)
+            else if (upNow && !P.upPrev && !P.djUsed && c && modOn('doublejump')) { if (doubleJump(w, P, bx, by)) P.djTop = -w.worldY; }   // (mods/doublejump)
+            if (P.djUsed && P.djTop != null) P.djTop = Math.max(P.djTop, -w.worldY);
             P.upPrev = upNow;
             if (mmxActive()) mmxStep(w, P, bx, by);                   // 🎮 (mod MegaMan X) correr, dash, saltar, pared
             bmobStep(w, P);                                             // 👾 (mod Better Mobs) agarrado por un zombie, araña encima
@@ -1197,6 +1201,7 @@
         const m = mbwom.mobs[id]; if (!m) return null;
         if (isWither(m)) return { l: m.x - .85, r: m.x + .85, t: m.y - 3.4, b: m.y };   // 💀 (grandote)
         if (isGolem(m)) return { l: m.x - .6, r: m.x + .6, t: m.y - 2.9, b: m.y };     // 🛡 (1.5 veces más alto)
+        if (Array.isArray(m.mbweBox)) { const bw = Number(m.mbweBox[0]) || .8, bh = Number(m.mbweBox[1]) || 1.8; return { l: m.x - bw / 2, r: m.x + bw / 2, t: m.y - bh, b: m.y }; }   // (un mob con su propio tamaño: mods)
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
@@ -1204,6 +1209,7 @@
     }
     function cbounds(m) {
         if (isGolem(m)) return { left: -.55, right: .55, top: -2.85, bottom: 0, width: 1.1, height: 2.85 };   // 🛡
+        if (Array.isArray(m.mbweBox)) { const bw = Number(m.mbweBox[0]) || .8, bh = Number(m.mbweBox[1]) || 1.8; return { left: -bw / 2, right: bw / 2, top: -bh, bottom: 0, width: bw, height: bh }; }
         const a = D.mobs[m.type]; const cb = (a && a.collisionBounds) || { x: -.4, y: -1.8, w: .8, h: 1.8 };
         let k = (m.babyTimer > 0) ? .7 : 1;
         if ((m.type === 'slime' || m.type === 'magmacube') && m.size > 0) k *= m.size / 2 + .5;
@@ -1353,6 +1359,7 @@
         const a = D.mobs[m.type] || {};
         if (isNpc(m)) npcDied(id, m);                                   // 🤖 suelta todo y vuelve después
         if (isGolem(m) && !mpFollow()) golemLoot(m);                    // 🛡 hierro y amapolas
+        if (!mpFollow()) mcmDied(id, m);                                // 🐈 (mod MC Mobs)
         if (isVill(m) && villOn() && m.lastDamageID && mbwom.mobs[m.lastDamageID] && mbwom.mobs[m.lastDamageID].type === 'zombie') zvMake(m);   // 🧟‍♂️ (mod Villagers)
         const d = tmpOf(id);
         m.dead = 1;
@@ -1858,6 +1865,7 @@
         else if (isMMX(c)) mmxMobHook(id, c, d);                       // 🎮 (mod MegaMan X) X y Zero
         else if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
         if (c.type === 'zombie' || c.type === 'spider' || c.type === 'enderman' || c.type === 'creeper') { if (bmobHook(id, c, a, d) === 'gone') return; }   // 👾 (mod Better Mobs)
+        if (mcmHook(id, c, a, d) === 'gone') return;                    // 🐈 (mod MC Mobs)
         if (a.teleports && Math.random() < (a.teleportRandomChance || 0)) teleportMob(c);
         const K = d.keys, fr = d.isFrightened, hops = a.hops == 1;
         const flying = a.special && a.special.indexOf('specialGravityFunction') >= 0;
@@ -1951,7 +1959,7 @@
                 }
                 if (c.speedY <= 0) c.y = .5 * Math.round(c.y / .5) + 1 / 6;
             } else d.wasFallingAndNotFalling--;
-            if (!flying && collisionWithLiquid(c.x + .7 * cb.left, c.y - cb.top, .7 * cb.width, cb.height, .5)) K.up = true;   // nada hacia arriba
+            if (!flying && !c.mbweSwim && collisionWithLiquid(c.x + .7 * cb.left, c.y - cb.top, .7 * cb.width, cb.height, .5)) K.up = true;   // nada hacia arriba (🐟 mbweSwim: su mod lo mueve en el agua)
             const headB = fg(f, Math.floor(g + .8 * cb.height));
             if (bd(headB, 'liquidCollision') == 1 && a.special.indexOf('specialFunction') < 0 || bd(headB, 'liquidCollision') == 1 && c.type !== 'squid') {
                 c.airTimer = (c.airTimer == null ? 60 : c.airTimer) - 1; c.startUnderwaterTimer = 5;
@@ -1969,7 +1977,7 @@
             else c.speedX *= migDamp(.7);
             if (bd(fg(f, g + 1), 'climbable') == 1) c.speedY *= migDamp(.6);
             if (a.float == 1) { const mx = migSpeed(a.floatMaxSpeed != null ? a.floatMaxSpeed : 3); c.speedY = Math.max(-mx, Math.min(mx, c.speedY)); }
-            let ws = (isNpc(c) ? 2.1 : isGolem(c) ? (d.gtg ? 1.25 : .8) : isMMX(c) ? (d.mmxDash > 0 ? 4.2 : 2.3) : a.walkSpeed) || 1;   // (🛡 el gólem camina despacio)                // (🤖 los NPCs caminan como un jugador)
+            let ws = (c.mbweSpeed > 0 ? c.mbweSpeed : isNpc(c) ? 2.1 : isGolem(c) ? (d.gtg ? 1.25 : .8) : isMMX(c) ? (d.mmxDash > 0 ? 4.2 : 2.3) : a.walkSpeed) || 1;   // (🛡 el gólem camina despacio)                // (🤖 los NPCs caminan como un jugador)
             if (c.type === 'slime' || c.type === 'magmacube') ws = .6 * (c.size || 1) + .3;
             let mv = ws;
             if (fr) mv += ws * ((a.sprintMultiplier || 1) - 1);
@@ -2200,6 +2208,7 @@
         const w = W();
         const t = fg(x, y);
         if (t === 'air' || (t === 'br' && w.gamemode != 1)) return;
+        mcmMined(x, y, t);                                              // 🐛 (mod MC Mobs) una piedra con un silverfish adentro
         if (MI.LOCKABLE[t]) { const lk = lockAt(x, y); if (lk) { if (lockMine(lk) && w.gamemode != 1) addDrop('sign', x + .5, -(y + .5), 1, 0, {}); lockSet(x, y, null); } }   // 🔒 se rompió: el cartel sale (si era tuyo)
         const s1 = st(x, y);
         const chestItems = (t === 'chest' && mbwom.chests && Array.isArray(mbwom.chests[key(x, y)])) ? mbwom.chests[key(x, y)] : null;
@@ -3863,6 +3872,7 @@
     function useOnMob(mw) {
         const mid = mobUnderMouse(mw); if (!mid) return false;
         const m = mbwom.mobs[mid], id = selType(), w = W();
+        if (mcmUse(mid, m, id)) return true;                            // 🐈 (mod MC Mobs) domar gatos, darle oro a un piglin...
         if (villOn() && isGolem(m)) return golemUse(mid, m, id);         // 🛡 (mod Villagers) un lingote de hierro lo repara
         if (villOn() && villUse(mid, m, id)) return true;              // 🧑‍🌾 (mod Villagers) tradear / curar al aldeano zombie
         if (id === 'bk' && m.type === 'cow' && !(Number(m.babyTimer) > 0)) {          // 🥛 ordeñar
@@ -4650,7 +4660,8 @@
             const g = fg(x, top - 1), free = (t0) => !t0 || t0 === 'air' || (bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1 && t0 !== 'wr');
             if (!free(fg(x, top)) || !free(fg(x, top + 1))) continue;
             if (g === 'dtg') return { x: x, y: top, list: ANIMALS_GRASS };
-            if ((g === 'snow' || g === 'snowblock' || g === 'sd') && Math.random() < .35) return { x: x, y: top, list: ['rabbit'] };   // (conejos: en la nieve o el desierto, de vez en cuando)
+            if ((g === 'snow' || g === 'snowblock') && Math.random() < .2) return { x: x, y: top, list: Math.random() < .25 ? ['wolf'] : ['rabbit'] };   // (en la nieve, de vez en cuando: conejos y a veces lobos)
+            if (g === 'sd' && Math.random() < .08) return { x: x, y: top, list: ['rabbit'] };                 // (en el desierto, muy de vez en cuando: conejos)
         }
         return null;
     }
@@ -4670,7 +4681,8 @@
             const sp = animalSpot(a.x, a.y, lo); if (!sp) return;
             if (!a.me && Math.abs(sp.x + .5 - W().worldX) < halfW + 1) return;   // (y tampoco a la vista del Player)
             const type = sp.list[Math.random() * sp.list.length | 0]; if (!D.mobs[type]) return;
-            const n = Math.min(ANIMAL_CAP - total, type === 'rabbit' ? 1 + (Math.random() * 2 | 0) : 2 + (Math.random() * 3 | 0));
+            if (type === 'rabbit' || type === 'wolf') { const same = A.filter(function (m) { return m.type === type && Math.abs(m.x - a.x) < 60; }).length; if (same >= (type === 'wolf' ? 2 : 3)) return; }   // (🐇 pocos conejos: no más de 3 cerca)
+            const n = Math.min(ANIMAL_CAP - total, type === 'rabbit' || type === 'wolf' ? 1 : 2 + (Math.random() * 3 | 0));
             for (let i = 0; i < n; i++) {
                 const x = sp.x + (i === 0 ? 0 : Math.round((Math.random() - .5) * 4));
                 let top = colTop(x); for (let k = 0; k < 4 && top > 2; k++) { const t0 = fg(x, top - 1); if (t0 && t0 !== 'air' && bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1) top--; else break; }
@@ -4696,8 +4708,8 @@
     }
     function tickNight() {
         if (mpFollow() || !mbwom.scene) return;
-        const w = W(), sc = mbwom.currentScene || 1, L = NIGHT_MOBS[sc];
-        if (!L || w.difficulty === 'peaceful' || gameRule('domobspawning') === false) return;
+        const w = W(), sc = mbwom.currentScene || 1, L = (NIGHT_MOBS[sc] || []).concat(mcmNight(sc) || []);   // (+ 🐈 los del mod MC Mobs)
+        if (!L.length || w.difficulty === 'peaceful' || gameRule('domobspawning') === false) return;
         const night = (Number(w.tim) || 0) >= 50;
         let spawned = 0; for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (m && m.mbweSp === 1) spawned++; }
         if (spawned >= MOB_CAP) return;
@@ -4714,6 +4726,7 @@
             const ok = []; for (let j = 0; j < h; j++) { const c = codes[j]; if (c === 2 || (c === 1 && night)) ok.push(y0 + h - 1 - j); }
             if (!ok.length) return;
             const y = ok[Math.random() * ok.length | 0], type = pickW(L);
+            if (type.slice(0, 4) === 'mcm:') { if (mcmSpawnNat(type.slice(4), x + .5, -y)) spawned++; return; }   // 🐈 (mod MC Mobs)
             if (!D.mobs[type]) return;
             if (type === 'ghast') { for (let i = -2; i <= 2; i++) for (let j = 0; j < 5; j++) if (fg(x + i, y + j) !== 'air') return; }   // (el ghast necesita mucho espacio)
             const n = type === 'ghast' || type === 'enderman' ? 1 : type === 'spider' || type === 'creeper' ? 1 + (Math.random() * 2 | 0) : 1 + (Math.random() * 3 | 0);
@@ -6830,7 +6843,7 @@
     // 🧩 lo que los mods (mods/<mod>/*.js) usan de aquí: el estado del juego y sus funciones
     window.mbwPlayK = { MI: MI, def: function (o) { Object.keys(o).forEach(function (k) { MI[k] = o[k]; }); },
         collision: collision, isAggro: isAggro, alignment: alignment, mpAuth: mpAuth,
-        BOX: BOX, D: D, FPS: FPS, FR: FR, LOGS: LOGS, OPTS: OPTS, PICKUP_DELAY: PICKUP_DELAY, PLAYER_ID: PLAYER_ID, REACH: REACH, RP: RP, S: S, W: W,
+        addEffect: addEffect, BOX: BOX, D: D, FPS: FPS, FR: FR, LOGS: LOGS, OPTS: OPTS, PICKUP_DELAY: PICKUP_DELAY, PLAYER_ID: PLAYER_ID, REACH: REACH, RP: RP, S: S, W: W,
         addDrop: addDrop, addPart: addPart, addToInventory: addToInventory, bd: bd, blockDist: blockDist, blockSnd: blockSnd, bpBrowse: bpBrowse,
         bpBrowsing: bpBrowsing, bpBuildTry: bpBuildTry, bpMirror: bpMirror, bpOrigin: bpOrigin, bpPanel: bpPanel, bpPlaceAt: bpPlaceAt,
         bpPlaceCancel: bpPlaceCancel, chestPartner: chestPartner, cleanMods: cleanMods, clearDrops: clearDrops, closeModals: closeModals, colTop: colTop,

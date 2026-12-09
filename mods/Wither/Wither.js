@@ -24,7 +24,7 @@
     //  · No le hace nada el fuego ni la lava. Al morir suelta una Ender Gem (Mine Blocks no tiene estrella del Nether) y 50 de experiencia.
     //  Datos: el mob { type: 'spawnskin', skin: '17652', mbweWither: { ph: 0 apareciendo | 1 peleando, sp, tg, brk } }
     const WTH_SKIN = '17652', WTH_HP = 300, WTH_SPAWN = 10 * FPS;
-    const witherOn = () => modOn('wither');
+    const witherOn = () => modOn('wither') || modOn('mcmobs');     // (🐈 el mod MC Mobs también trae al Wither)
     const isWither = (m) => !!(m && m.type === 'spawnskin' && m.mbweWither && typeof m.mbweWither === 'object');
     const witherArmored = (m) => isWither(m) && m.mbweWither.ph === 1 && Number(m.health) <= WTH_HP / 2;
     const UNDEAD = { zombie: 1, skeleton: 1, zombiepigman: 1 };

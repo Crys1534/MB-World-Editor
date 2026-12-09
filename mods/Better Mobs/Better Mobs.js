@@ -178,45 +178,50 @@
         if (FX.length > 12) FX.shift();
     }
     function hash(i, j, s) { const n = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); }
+    // (para que no dé lag: cada explosión se pinta en un lienzo chiquito, 1 pixel = 1 cuadrito, solo 24 veces en toda su vida,
+    //  y en pantalla se dibuja ese lienzo agrandado: un solo dibujo por cuadro en lugar de cientos de cuadritos)
+    const STEPS = 24;
+    function paintBoom(f, p) {
+        const RC = f.big ? 18 : 13.6, n = Math.ceil(RC * 1.5) + 1, N = 2 * n + 1;
+        if (!f.cv) { f.cv = document.createElement('canvas'); f.cv.width = f.cv.height = N; f.n = n; }
+        const g = f.cv.getContext('2d'); g.clearRect(0, 0, N, N);
+        const grow = 1 - Math.pow(1 - Math.min(1, p * 2.2), 3), R = RC * (.25 + .75 * grow), m = Math.ceil(R);
+        for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
+            const d = Math.hypot(i, j) / R; if (d > 1) continue;
+            const h = hash(i, j, f.seed), edge = d + (h - .5) * .35;
+            if (edge > 1 || (p > .35 && h < (p - .35) * 1.4)) continue;              // (se va deshaciendo en pedazos)
+            let col, smoke = false;
+            if (p > .5 && edge > .55) { col = h > .5 ? '#4a4a4a' : '#6a6a6a'; smoke = true; }   // humo
+            else if (edge < .25 - p * .3) col = '#ffffff';
+            else if (edge < .45) col = p < .4 ? '#fff27a' : '#ffb02e';
+            else if (edge < .75) col = '#ff7a1a';
+            else col = h > .45 ? '#d8321c' : '#8f1d12';
+            g.globalAlpha = smoke ? .8 : 1; g.fillStyle = col; g.fillRect(n + i, n + j, 1, 1);
+        }
+        if (p < .5) {                                                       // la onda (un anillo de cuadritos)
+            const Rr = RC * (.4 + p * 2.1), k = Math.ceil(Rr * Math.PI * 2);
+            g.globalAlpha = (1 - p / .5) * .9; g.fillStyle = '#ffffff';
+            for (let q = 0; q < k; q++) { if (hash(q, 7, f.seed) < .25) continue; const a = q / k * Math.PI * 2; g.fillRect(n + Math.round(Math.cos(a) * Rr), n + Math.round(Math.sin(a) * Rr * .8), 1, 1); }
+        }
+        g.globalAlpha = 1;
+    }
     function drawBooms(c2) {
         const now = performance.now(), ts = tileSize;
         for (let k = FX.length - 1; k >= 0; k--) {
             const f = FX[k], p = (now - f.t0) / f.dur;
             if (p >= 1) { FX.splice(k, 1); continue; }
-            const cx = (f.x - camera.x) * ts, cy = canvas.height - (f.y - camera.y) * ts;
-            const R0 = (f.big ? 6 : 3.4) * ts, cell = Math.max(3, Math.round(ts / (f.big ? 3 : 4)));
-            const grow = 1 - Math.pow(1 - Math.min(1, p * 2.2), 3), R = R0 * (.25 + .75 * grow), fade = p < .55 ? 1 : 1 - (p - .55) / .45;
-            if (cx < -R0 * 2 || cx > canvas.width + R0 * 2 || cy < -R0 * 2 || cy > canvas.height + R0 * 2) continue;
+            const cx = (f.x - camera.x) * ts, cy = canvas.height - (f.y - camera.y) * ts, cell = ts / (f.big ? 3 : 4);
+            const step = Math.min(STEPS - 1, Math.floor(p * STEPS));
+            if (f.step !== step) { f.step = step; paintBoom(f, step / STEPS); }
+            const half = (f.n + .5) * cell, fade = p < .55 ? 1 : 1 - (p - .55) / .45;
+            if (cx < -half || cx > canvas.width + half || cy < -half || cy > canvas.height + half) continue;
             c2.save(); c2.imageSmoothingEnabled = false;
-            // destello blanco al principio
-            if (p < .12) { c2.globalAlpha = (1 - p / .12) * (f.big ? .55 : .35); c2.fillStyle = '#fff'; c2.fillRect(0, 0, canvas.width, canvas.height); }
-            const n = Math.ceil(R / cell);
-            for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
-                const d = Math.hypot(i, j) * cell / R; if (d > 1) continue;
-                const h = hash(i, j, f.seed), edge = d + (h - .5) * .35;
-                if (edge > 1 || (p > .35 && h < (p - .35) * 1.4)) continue;              // (se va deshaciendo en pedazos)
-                let col;
-                if (p > .5 && edge > .55) col = h > .5 ? '#4a4a4a' : '#6a6a6a';           // humo
-                else if (edge < .25 - p * .3) col = '#ffffff';
-                else if (edge < .45) col = p < .4 ? '#fff27a' : '#ffb02e';
-                else if (edge < .75) col = '#ff7a1a';
-                else col = h > .45 ? '#d8321c' : '#8f1d12';
-                c2.globalAlpha = fade * (col === '#4a4a4a' || col === '#6a6a6a' ? .8 : 1);
-                c2.fillStyle = col;
-                c2.fillRect(Math.round(cx + i * cell - cell / 2), Math.round(cy + j * cell - cell / 2), cell, cell);
-            }
-            // la onda (un anillo de cuadritos)
-            if (p < .5) {
-                const Rr = R0 * (.4 + p * 2.1), m = Math.ceil(Rr * Math.PI * 2 / cell);
-                c2.globalAlpha = (1 - p / .5) * .9; c2.fillStyle = '#ffffff';
-                for (let q = 0; q < m; q++) { if (hash(q, 7, f.seed) < .25) continue; const a = q / m * Math.PI * 2; c2.fillRect(Math.round(cx + Math.cos(a) * Rr - cell / 2), Math.round(cy + Math.sin(a) * Rr * .8 - cell / 2), cell, cell); }
-            }
-            // pedazos que salen volando
-            const tt = (now - f.t0) / 1000;
-            f.deb.forEach(function (b) {
-                const x = cx + b.vx * tt * ts, y = cy - (b.vy * tt - 9 * tt * tt) * ts;
-                c2.globalAlpha = Math.min(1, fade * 1.4); c2.fillStyle = b.c; c2.fillRect(Math.round(x), Math.round(y), cell * b.s, cell * b.s);
-            });
+            if (p < .12) { c2.globalAlpha = (1 - p / .12) * (f.big ? .55 : .35); c2.fillStyle = '#fff'; c2.fillRect(0, 0, canvas.width, canvas.height); }   // (destello)
+            c2.globalAlpha = fade;
+            c2.drawImage(f.cv, Math.round(cx - half), Math.round(cy - half), Math.round(half * 2), Math.round(half * 2));
+            const tt = (now - f.t0) / 1000;                                 // pedazos que salen volando
+            c2.globalAlpha = Math.min(1, fade * 1.4);
+            f.deb.forEach(function (b) { c2.fillStyle = b.c; c2.fillRect(Math.round(cx + b.vx * tt * ts), Math.round(cy - (b.vy * tt - 9 * tt * tt) * ts), Math.ceil(cell * b.s), Math.ceil(cell * b.s)); });
             c2.restore();
         }
     }

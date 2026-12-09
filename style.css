@@ -4709,3 +4709,56 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 #mbw-play-hud .ph-mmxhp .mr-b i b { filter: sepia(1) saturate(7) hue-rotate(190deg) brightness(.95) drop-shadow(0 0 1px rgba(0,0,0,.8)); }
 #mbw-play-hud .ph-mmxhp .mr-a i b { filter: sepia(1) saturate(5) hue-rotate(155deg) brightness(1.55) drop-shadow(0 0 1px rgba(0,0,0,.8)); }
 #mbw-play-hud.mmx-hud .ph-coords { top: 54px; }
+
+/* 👥 hasta 12 jugadores: los botones de cuántos jugadores, en 2 filas de 6 */
+.sw-seg.sw-players .sw-seg-btn { flex: 0 0 calc((100% - 30px) / 6); }
+
+/* 🧩 la lista de mods: la descripción en máximo 2 renglones, Lista / Cuadrícula y la ventana con toda la info */
+.mods-desc2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pm-mods-list { display: flex; flex-direction: column; gap: 6px; }
+.pm-mods-view { display: flex; gap: 4px; padding: 0 2px 4px; }
+.pm-mv-btn { font: 400 19px/1 'Pixeltype', sans-serif; padding: 4px 10px; background: #8b8b8b; color: #fff; border: 2px solid; border-color: #c6c6c6 #555 #555 #c6c6c6; cursor: pointer; }
+.pm-mv-btn.on { background: #5b8a3c; }
+.mods-ed-head .pm-mods-view { padding: 4px 0 0; }
+.mods-ed-head .pm-mv-btn { font: 600 11px/1 'Segoe UI', Arial, sans-serif; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--bg-hover, #444); background: var(--bg-hover, #3a3a3a); }
+.mods-ed-head .pm-mv-btn.on { background: #2E7D32; }
+.pm-mod-info { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; font: 700 16px/1 'Segoe UI', Arial, sans-serif; color: #fff; background: #3d6fb4; border: 2px solid; border-color: #7aa6e0 #1f3d6b #1f3d6b #7aa6e0; cursor: pointer; }
+.pm-mod-info:hover { background: #4b82cf; }
+.mods-ed-item .pm-mod-info { width: 24px; height: 24px; font-size: 13px; border-radius: 4px; border-width: 1px; }
+/* cuadrícula */
+.pm-mods-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.pm-mods-list.grid > .pm-mod, .pm-mods-list.grid > .mods-ed-item { position: relative; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 8px 6px; }
+.pm-mods-list.grid > .pm-mod .pm-ico { width: 40px; height: 40px; }
+.pm-mods-list.grid .pm-mod-tx, .pm-mods-list.grid .addon-info { align-items: center; width: 100%; }
+.pm-mods-list.grid .pm-mod-info { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; font-size: 13px; }
+.pm-mods-list.grid .pm-mod-btn, .pm-mods-list.grid .mods-ed-btn, .pm-mods-list.grid .pm-mod-prog { width: 100%; min-width: 0; }
+.pm-mods-list.grid > .pm-mod-cfg { grid-column: 1 / -1; }
+.mods-ed-list.grid { padding: 6px; }
+/* ventana con toda la info */
+.mod-info-ov { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.mod-info { width: min(720px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #c6c6c6; border: 3px solid; border-color: #fff #555 #555 #fff; box-shadow: 0 10px 40px rgba(0,0,0,.6); padding: 12px 14px; color: #333; font-family: 'Pixeltype', sans-serif; }
+.mod-info-hd { display: flex; align-items: center; gap: 10px; }
+.mod-info-ic { width: 48px; height: 48px; image-rendering: pixelated; background: #8b8b8b; border: 2px solid; border-color: #555 #fff #fff #555; padding: 4px; }
+.mod-info-tt { flex: 1 1 auto; display: flex; flex-direction: column; }
+.mod-info-tt b { font: 400 34px/1 'Pixeltype', sans-serif; color: #222; }
+.mod-info-st { font: 400 20px/1 'Pixeltype', sans-serif; color: #666; }
+.mod-info-st.on { color: #2f6b1f; }
+.mod-info-x { width: 34px; height: 34px; font: 700 18px/1 'Segoe UI', Arial, sans-serif; background: #8b8b8b; color: #fff; border: 2px solid; border-color: #c6c6c6 #555 #555 #c6c6c6; cursor: pointer; }
+.mod-info-desc { font: 400 23px/1.15 'Pixeltype', sans-serif; color: #333; margin: 10px 2px; white-space: pre-line; }
+.mod-info-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.mod-info-shots img { width: 100%; border: 2px solid; border-color: #555 #fff #fff #555; image-rendering: auto; cursor: zoom-in; background: #222; }
+.mod-info-shots img.big { grid-column: 1 / -1; cursor: zoom-out; }
+.mod-info-ft { display: flex; justify-content: flex-end; margin-top: 10px; }
+.mod-info-btn { font: 400 24px/1 'Pixeltype', sans-serif; padding: 8px 18px; background: #5b8a3c; color: #fff; border: 2px solid; border-color: #8fc46a #2f4f1d #2f4f1d #8fc46a; cursor: pointer; }
+.mod-info-btn.on { background: #9a4a3a; border-color: #d08070 #5a2a20 #5a2a20 #d08070; }
+@media (max-width: 640px) { .mod-info-tt b { font-size: 26px; } .mod-info-desc { font-size: 19px; } .pm-mods-list.grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+
+/* 🎞 las skins animadas (galería de skins y menú de pausa) */
+.skan-btns { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin: 6px 0 4px; }
+.skan-btn { font: 600 11px/1 'Segoe UI', Arial, sans-serif; padding: 4px 7px; border-radius: 4px; border: 1px solid #555; background: #3a3a3a; color: #ddd; cursor: pointer; }
+.skan-btn:hover { background: #4a4a4a; }
+.skan-btn.on { background: #2E7D32; border-color: #1B5E20; color: #fff; }
+.skan-strip { display: block; width: 100%; max-width: 100%; image-rendering: pixelated; margin: 2px auto 6px; background: rgba(0,0,0,.25); border-radius: 3px; }
+.pm-skan { max-width: 260px; }
+.pm-skan .skan-btn { font: 400 17px/1 'Pixeltype', sans-serif; padding: 3px 6px; border-radius: 0; background: #8b8b8b; color: #fff; border: 2px solid; border-color: #c6c6c6 #555 #555 #c6c6c6; }
+.pm-skan .skan-btn.on { background: #5b8a3c; }

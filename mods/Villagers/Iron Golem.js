@@ -18,15 +18,18 @@
     //  · 🏗 Se arma con una T de 4 bloques de hierro y una calabaza (o calabaza con luz) arriba (la calabaza es lo último que pones).
     //    Uno hecho por un jugador NUNCA ataca a los jugadores.
     //  · 🏘 Las aldeas lo tienen solas: donde hay 3 o más aldeanos juntos y ningún gólem cerca, aparece uno (cada tanto).
-    //  · ⚔ Ataca a los mobs hostiles que andan cerca (zombis, esqueletos, arañas, slimes... nunca a los creepers): 7 a 21 de daño
+    //  · ⚔ Mata a los mobs hostiles que andan cerca (zombis, esqueletos, creepers, nether eyes, arañas, slimes...): 7 a 21 de daño
     //    y los avienta hacia arriba. Al jugador que le pega a él o a un aldeano lo persigue un rato (si es de la aldea).
+    //    Sus golpes SIEMPRE avientan a los jugadores 6 bloques hacia arriba.
     //  · 🌹 A veces le ofrece una amapola a un aldeano. Camina despacio, no lo empujan, no le hace nada caer ni el agua.
     //  · 🔧 Con 100 de vida; se le ven grietas cuando está lastimado. Clic derecho con un lingote de hierro: +25 de vida.
     //  · Al morir suelta de 3 a 5 lingotes de hierro y hasta 2 amapolas. Nunca desaparece solo.
     //  Datos: el mob { type: 'spawnskin', skin: '20651', mbweGolem: { pc: 1 si lo hizo un jugador, hx: dónde vive } }
     const GOLEM_SKIN = '20651', GOLEM_HP = 100;
     const isGolem = (m) => !!(m && m.type === 'spawnskin' && m.mbweGolem && typeof m.mbweGolem === 'object');
-    const GOLEM_PREY = { zombie: 1, skeleton: 1, spider: 1, slime: 1, magmacube: 1, blaze: 1, nethereye: 1 };
+    const GOLEM_PREY = { zombie: 1, skeleton: 1, spider: 1, slime: 1, magmacube: 1, blaze: 1, nethereye: 1, creeper: 1, ghast: 1, enderman: 0 };
+    // (¿lo ataca? los de la lista y cualquier otro mob hostil: creepers, nether eyes, brujas... nunca aldeanos, gólems ni NPCs)
+    const golemPrey = (q) => !!(q && (GOLEM_PREY[q.type] || isZVill(q) || (K.alignment(q) === 'hostile' && q.type !== 'enderman' && !(q.type === 'spawnskin' && (q.mbweNPC || q.mbweVillager || q.mbweGolem)))));
     function golemSpawn(x, y, pc) {
         const id = spawnMob('spawnskin', x, y, { skin: GOLEM_SKIN, aggro: 'passive', mbweGolem: { pc: pc ? 1 : 0, hx: x } });
         const m = mbwom.mobs[id]; if (m) m.health = GOLEM_HP;
@@ -88,7 +91,7 @@
         if (!tg) {
             let best = 16;
             for (const k in mbwom.mobs) {
-                const q = mbwom.mobs[k]; if (!q || q.dead > 0 || !(GOLEM_PREY[q.type] || isZVill(q))) continue;
+                const q = mbwom.mobs[k]; if (!q || q.dead > 0 || !golemPrey(q)) continue;
                 const dd = Math.hypot(q.x - c.x, (q.y - c.y) * 1.5); if (dd < best) { best = dd; tg = k; }
             }
         }
@@ -129,8 +132,9 @@
         sndAt('anvil', c.x, c.y, { vol: .25 });
         if (tg === PLAYER_ID) {
             const w = W(), k = diff === 'easy' ? .63 : diff === 'hard' ? 1.5 : diff === 'peaceful' ? 0 : 1;
-            if (k > 0) { S.hitBy = { m: 'spawnskin', t: Date.now(), nm: tr('mob_irongolem', 'Iron Golem') }; ouch(1, Math.round(base * k), 'attack'); w.ySpeed = migSpeed(12); }
-        } else if (isRemoteId(tg)) hitRemote(tg, Math.round(base), 'attack', tr('mob_irongolem', 'Iron Golem'));
+            if (k > 0) { S.hitBy = { m: 'spawnskin', t: Date.now(), nm: tr('mob_irongolem', 'Iron Golem') }; ouch(1, Math.round(base * k), 'attack'); }
+            golemUp();
+        } else if (isRemoteId(tg)) { hitRemote(tg, Math.round(base), 'attack', tr('mob_irongolem', 'Iron Golem')); mpSend({ tipo: 'juego_golem', op: 'up', a: tg.slice(K.RP.length), s: mbwom.currentScene || 1 }); }
         else {
             const q = mbwom.mobs[tg]; hurtMob(tg, Math.round(base), 'attack', id);
             if (q && !(q.dead > 0)) { q.speedY = (Number(q.speedY) || 0) + migSpeed(12); q.y -= .3; }
@@ -146,7 +150,9 @@
         for (let i = 0; i < 6; i++) addPart({ x: m.x + (Math.random() - .5), y: -m.y + 1 + Math.random() * 2.5, vy: .02, life: 20, size: .1, col: '#e6e6e6', glow: true });
         return true;
     }
-    function golemNet(d) {                                               // 🎮 (anfitrión) un invitado lo reparó
+    function golemUp() { const w = W(); if (w.dead > 0 || w.gamemode == 3) return; w.ySpeed = migSpeed(24); w.worldY -= 24 / 2 / 30; }   // (🚀 6 bloques para arriba)
+    function golemNet(d) {                                               // 🎮 (anfitrión) un invitado lo reparó · (invitado) el gólem me aventó
+        if (d && d.op === 'up') { const me = window.mbwMpPlay && window.mbwMpPlay.myId ? window.mbwMpPlay.myId() : null; if (me && d.a === me) golemUp(); return; }
         if (!d || d.op !== 'fix' || mpFollow()) return;
         const m = mbwom.mobs[d.id]; if (isGolem(m)) m.health = Math.min(GOLEM_HP, (Number(m.health) || 0) + 25);
     }

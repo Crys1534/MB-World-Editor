@@ -55,7 +55,7 @@
             ['flint:24>topaz:1|12|20', 'dm:1>topaz:1|12|20', 'topaz:13>IronSword*:1|3|10|.2'], ['topaz:17>DiamondPickaxe*:1|3|15|.2', 'topaz:14>DiamondCap:1|3|15|.2'], ['topaz:13>DiamondSword*:1|3|30|.2', 'topaz:16>DiamondShirt*:1|3|30|.2']]
     };
     const VRESTOCK_MS = 6 * 60 * 1000, VBABY_MS = 20 * 60 * 1000, VBREED_MS = 5 * 60 * 1000, VCURE_MS = 30 * 1000, VWEAK_MS = 90 * 1000;
-    const villOn = () => modOn('villagers');
+    const villOn = () => modOn('villagers') || modOn('mcmobs');   // (🐈 el mod MC Mobs también trae todo lo de los aldeanos)
     const isVill = (m) => !!(m && m.type === 'spawnskin' && m.mbweVillager && typeof m.mbweVillager === 'object');
     const isZVill = (m) => !!(m && m.type === 'zombie' && m.mbweZV && typeof m.mbweZV === 'object');
     function vSkinOf(p) { return VSKIN[p] || VSKIN.none; }
