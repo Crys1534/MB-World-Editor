@@ -681,11 +681,13 @@
     const key2 = (n) => !!S.keys[n];
     // ⚙ Opciones del Modo Jugar (menú de pausa > Options; se recuerdan en este navegador). scripts/play-menu.js las cambia.
     const OPT_KEY = 'mbw_play_opts';
-    const OPT_DEF = { autoJump: true, res: 'default', particles: 'all', anims: true, effects: true, transitions: true, coords: false, loupe: true, oldStyle: false, fps: 50, glint: true, clouds: true, bgMove: true,
-        shadows: 'soft', lighting: 'smooth', lightQ: 'high', liqAnim: true, fireAnim: true, fastLeaves: false, rain: 'many', bubbles: true, fpsShow: false };   // (oldStyle: minar como en el celular, en PC · fps: cuántas veces por segundo se dibuja)
-    const OPTS = (function () { let o = {}; try { o = JSON.parse(localStorage.getItem(OPT_KEY) || '{}') || {}; } catch (e) { o = {}; } return Object.assign({}, OPT_DEF, o); })();
+    const OPT_DEF = { autoJump: true, res: '16:9far', particles: 'all', anims: true, effects: true, transitions: true, coords: false, loupe: true, oldStyle: false, fps: 50, glint: true, clouds: true, bgMove: true,
+        shadows: 'soft', lighting: 'smooth', lightQ: 'high', liqAnim: true, fireAnim: true, fastLeaves: false, rain: 'many', bubbles: true, fpsShow: false, resV: 2 };   // (oldStyle: minar como en el celular, en PC · fps: cuántas veces por segundo se dibuja)
+    const OPTS = (function () { let o = {}; try { o = JSON.parse(localStorage.getItem(OPT_KEY) || '{}') || {}; } catch (e) { o = {}; }
+        if (!o.resV) { o.res = '16:9far'; o.resV = 2; try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch (e) { /* nada */ } }   // (Snapshot 20: el tamaño de pantalla nuevo para todos, una sola vez)
+        return Object.assign({}, OPT_DEF, o); })();
     window.mbwPlayOpts = OPTS;                                         // (main.js las lee: nubes, brillo, fondo que se mueve)
-    const RES = { default: null, '4:3': { w: 20, h: 15 }, '16:9': { w: 27, h: 15 } };   // cuántos bloques se ven (ancho x alto)
+    const RES = { default: null, '4:3': { w: 20, h: 15 }, '16:9': { w: 27, h: 15 }, '16:9far': { w: 32, h: 18 }, '21:9': { w: 35, h: 15 }, terraria: { w: 48, h: 27 } };   // cuántos bloques se ven (ancho x alto)
     // ⛏ "Old Style" (PC): el clic izquierdo rompe O construye según el botón ⛏ / 🧱 (o la tecla R), como en el celular
     function oldStyle() { return OPTS.oldStyle === true && !document.body.classList.contains('is-touch'); }
     function applyOpts() {
@@ -695,7 +697,7 @@
         document.body.classList.toggle('mbw-fps-on', S.playing && OPTS.fpsShow === true);
         try { hud.dirty = true; } catch (e) { /* (todavía no hay HUD) */ }
         if (S.playing) {
-            const A = window.mbwAspect, r = RES[OPTS.res] || null;
+            const A = window.mbwAspect, r = OPTS.res in RES ? RES[OPTS.res] : RES['16:9far'];
             if (A && A.startView) { const d = r || A.defaults || { w: 18, h: 14 }; A.startView(d.w, d.h); }
             if (typeof window.setAnimationsEnabled === 'function' && S.old) window.setAnimationsEnabled(OPTS.anims !== false ? S.old.anims !== false : false);
             camSnap();
@@ -4684,7 +4686,7 @@
             if (type === 'rabbit' || type === 'wolf') { const same = A.filter(function (m) { return m.type === type && Math.abs(m.x - a.x) < 60; }).length; if (same >= (type === 'wolf' ? 2 : 3)) return; }   // (🐇 pocos conejos: no más de 3 cerca)
             const n = Math.min(ANIMAL_CAP - total, type === 'rabbit' || type === 'wolf' ? 1 : 2 + (Math.random() * 3 | 0));
             for (let i = 0; i < n; i++) {
-                const x = sp.x + (i === 0 ? 0 : Math.round((Math.random() - .5) * 4));
+                const x = sp.x + (i === 0 ? 0 : (sp.x > a.x ? 1 : -1) * Math.round(Math.random() * 3));   // (el grupito hacia afuera: nunca a la vista)
                 let top = colTop(x); for (let k = 0; k < 4 && top > 2; k++) { const t0 = fg(x, top - 1); if (t0 && t0 !== 'air' && bd(t0, 'walkThroughBlock') == 1 && bd(t0, 'liquid') != 1) top--; else break; }
                 if (Math.abs(top - sp.y) > 2 || solidAt(x, top) || solidAt(x, top + 1)) continue;
                 const id = spawnMob(type, x + .5, -top, { mbweSp: 2 });
@@ -6292,7 +6294,7 @@
         const A = window.mbwAspect;
         if (A && A.startView) {
             S.old.aspect = A.active ? { w: A.w, h: A.h } : null;
-            const d = RES[OPTS.res] || A.defaults || { w: 18, h: 14 };      // (Options > Resolution)
+            const d = (OPTS.res in RES ? RES[OPTS.res] : RES['16:9far']) || A.defaults || { w: 18, h: 14 };      // (Options > Resolution)
             A.startView(d.w, d.h);
         }
         try { if (typeof selectTool === 'function') selectTool('move'); } catch (e) { /* nada */ }

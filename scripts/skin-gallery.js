@@ -281,7 +281,9 @@
     // o = { title, items, view, per, cols, hasMore, loading, err, onPrev, onNext, onRetry, empty }
     function buildSection(o) {
         const sec = document.createElement('div'); sec.className = 'sg-sec';
-        if (o.title) { const hd = document.createElement('div'); hd.className = 'sg-sec-h'; hd.textContent = o.title; sec.appendChild(hd); }
+        const top = document.createElement('div'); top.className = 'sg-sec-top';
+        const hd = document.createElement('div'); hd.className = 'sg-sec-h'; hd.textContent = o.title || ''; top.appendChild(hd);
+        sec.appendChild(top);
         const start = o.view * o.per;
         const slice = o.items.slice(start, start + o.per);
         const canPrev = !o.loading && o.view > 0;
@@ -294,17 +296,17 @@
             b.disabled = !on; b.onclick = fn; return b;
         };
         const row = document.createElement('div'); row.className = 'sg-pager' + (o.loading ? ' busy' : '');
-        row.appendChild(arrow('sg-prev', tr('sg_prev', 'Previous page'), canPrev, o.onPrev));
+        const pg = document.createElement('div'); pg.className = 'sg-pg';   // ‹ página › arriba a la derecha de cada sección
+        pg.appendChild(arrow('sg-prev', tr('sg_prev', 'Previous page'), canPrev, o.onPrev));
+        const pn = document.createElement('span'); pn.className = 'sg-pagenum'; pn.textContent = String(o.view + 1); pn.title = tr('sg_page', 'Page {n}').replace('{n}', String(o.view + 1));
+        pg.appendChild(pn);
         const grid = document.createElement('div'); grid.className = 'sg-grid'; grid.style.setProperty('--cols', String(o.cols));
         slice.forEach((it) => grid.appendChild(makeCard(it)));
         if (!slice.length) { const e = document.createElement('div'); e.className = 'sg-grid-empty'; e.textContent = o.loading ? tr('sg_loading', 'Loading...') : (o.empty || tr('sg_none', 'Nothing to show.')); grid.appendChild(e); }
         row.appendChild(grid);
-        row.appendChild(arrow('sg-next', tr('sg_next', 'Next page'), canNext, o.onNext));
+        pg.appendChild(arrow('sg-next', tr('sg_next', 'Next page'), canNext, o.onNext));
+        top.appendChild(pg);
         sec.appendChild(row);
-        if (o.showPage && (slice.length || o.view > 0)) {             // "Página N" solo en los resultados de una búsqueda
-            const pn = document.createElement('div'); pn.className = 'sg-pagenum'; pn.textContent = tr('sg_page', 'Page {n}').replace('{n}', String(o.view + 1));
-            sec.appendChild(pn);
-        }
         if (o.err) sec.appendChild(errNote(o.err, o.onRetry));
         return sec;
     }
@@ -476,14 +478,13 @@
             '<div class="modal-content mbw-standard-modal sg-window">' +
             '<div class="mbw-modal-header"><h3 id="sg-title"></h3><span class="mbw-close-btn" id="sg-close">&times;</span></div>' +
             '<div class="sg-layout">' +
+            '<aside class="sg-preview" id="sg-preview"></aside>' +          // 🧍 el "probador": la skin elegida, de pie en el pasto (a la izquierda)
             '<div class="sg-main">' +
-            '<div class="sg-tabs" id="sg-tabs"></div>' +
-            '<div class="sg-search"><input type="text" id="sg-q" autocomplete="off" spellcheck="false" maxlength="60">' +
+            '<div class="sg-search"><span class="sg-search-ic" aria-hidden="true"></span><input type="text" id="sg-q" autocomplete="off" spellcheck="false" maxlength="60">' +
             '<select id="sg-filter"></select></div>' +
-            '<div class="sg-status" id="sg-status"></div>' +
-            '<div class="sg-results" id="sg-results"></div>' +
+            '<div class="sg-tabs" id="sg-tabs"></div>' +                    // (pestañas pegadas al cuadro de resultados, como en el inventario creativo)
+            '<div class="sg-results" id="sg-results"><div class="sg-status" id="sg-status"></div></div>' +
             '</div>' +
-            '<aside class="sg-preview" id="sg-preview"></aside>' +
             '</div></div>';
         document.body.appendChild(m);
         $('sg-close').onclick = closeGallery;
@@ -637,7 +638,7 @@
     }
     function makeCard(item) {
         const d = document.createElement('div');
-        d.className = 'sg-card' + (st.sel && st.sel.id === item.id ? ' sel' : ''); d.dataset.id = item.id;
+        d.className = 'sg-card' + (st.sel && st.sel.id === item.id ? ' sel' : ''); d.dataset.id = item.id; d._item = item;
         // La skin de pie sobre un fondo cuadriculado; un clic la muestra en la vista previa, doble clic hace la acción principal
         const stage = document.createElement('div'); stage.className = 'sg-stage';
         const cv = document.createElement('canvas');
@@ -670,34 +671,42 @@
         });
         renderPreview();
     }
-    // Panel de la derecha: la skin seleccionada en grande + sus datos + las acciones
+    // 🧍 El probador (a la izquierda): la skin elegida en grande, de pie en el pasto y animada + sus datos + las acciones
     function renderPreview() {
         const p = $('sg-preview');
         if (!p) return;
         p.innerHTML = '';
-        const hd = document.createElement('div'); hd.className = 'sg-pv-head'; hd.textContent = tr('sg_pv_title', 'Preview'); p.appendChild(hd);
         const it = st.sel;
         const stage = document.createElement('div'); stage.className = 'sg-pv-stage';
+        const ground = document.createElement('div'); ground.className = 'sg-pv-ground'; ground.setAttribute('aria-hidden', 'true');
         if (!it) {
             stage.classList.add('empty');
             const e = document.createElement('div'); e.className = 'sg-pv-empty'; e.textContent = tr('sg_pv_empty', 'Click a skin to see it here.'); stage.appendChild(e);
+            stage.appendChild(ground);
             p.appendChild(stage);
             return;
         }
         const cv = document.createElement('canvas'); cv.width = 16; cv.height = 22; cv.className = 'sg-pv-cv'; stage.appendChild(cv);
+        stage.appendChild(ground);
         p.appendChild(stage);
         // 🎞 la skin animada (caminar, picar, saltar...) con la tira de sus 17 cuadros
         let anim = null;
         if (window.mbwSkinAnim) {
-            const strip = document.createElement('canvas'); strip.className = 'skan-strip';
+            const strip = document.createElement('canvas'); strip.className = 'skan-strip'; strip.width = 17 * 18 + 2; strip.height = 26;
             anim = window.mbwSkinAnim.attach(cv, function () { return typeof window.getSpawnskinImage === 'function' ? window.getSpawnskinImage(it.id) : null; }, { strip: strip, anim: st.anim || 'all' });
             const ctr = window.mbwSkinAnim.controls(anim);
             ctr.addEventListener('click', function () { st.anim = anim.anim; });
-            p.appendChild(ctr); p.appendChild(strip);
+            const box = document.createElement('div'); box.className = 'sg-pv-anim';
+            box.appendChild(ctr); box.appendChild(strip);
+            p.appendChild(box);
         }
-        const nm = document.createElement('div'); nm.className = 'sg-pv-name'; nm.textContent = it.name || tr('sg_unnamed', 'Skin'); p.appendChild(nm);
-        const au = document.createElement('div'); au.className = 'sg-pv-author'; au.textContent = it.author ? tr('sg_by', 'by {name}').replace('{name}', it.author) : ''; p.appendChild(au);
-        const idl = document.createElement('div'); idl.className = 'sg-pv-id'; idl.textContent = 'ID ' + it.id; p.appendChild(idl);
+        const meta = document.createElement('div'); meta.className = 'sg-pv-meta';
+        const nm = document.createElement('div'); nm.className = 'sg-pv-name'; nm.textContent = it.name || tr('sg_unnamed', 'Skin'); meta.appendChild(nm);
+        const sub = document.createElement('div'); sub.className = 'sg-pv-sub';
+        const au = document.createElement('span'); au.className = 'sg-pv-author'; au.textContent = it.author ? tr('sg_by', 'by {name}').replace('{name}', it.author) : ''; sub.appendChild(au);
+        const idl = document.createElement('span'); idl.className = 'sg-pv-id'; idl.textContent = 'ID ' + it.id; sub.appendChild(idl);
+        meta.appendChild(sub);
+        p.appendChild(meta);
         const acts = document.createElement('div'); acts.className = 'sg-pv-acts';
         const mk = function (cls, text, title, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ex-btn ' + cls; b.textContent = text; if (title) b.title = title; b.onclick = function () { fn(b); }; acts.appendChild(b); return b; };
         if (st.pick) mk('sg-use ex-primary', tr('sg_use', 'Use this skin'), '', function () { useSkin(it); });
@@ -718,9 +727,11 @@
         if (!box) return;
         const prevScroll = box.scrollTop;
         box.innerHTML = '';
+        box.appendChild(status);                                       // (el aviso va dentro del cuadro, arriba)
         if (homeMode() && st.home) {
             renderHome(box);
             box.scrollTop = prevScroll;
+            autoPick(box);
             status.textContent = ''; status.className = 'sg-status';
             prioritizeVisible();
             return;
@@ -732,7 +743,7 @@
             const items = (idc ? [idc] : []).concat(L.items);
             if (items.length || L.loading) {
                 box.appendChild(buildSection({
-                    items: items, view: L.view, per: PERG(), cols: GCOLS(), hasMore: L.hasMore, list: L, liveLen: function () { return L.items.length + (idCardFor(L.items) ? 1 : 0); }, loading: L.loading, showPage: true,
+                    title: tr('sg_sec_results', 'Search results'), items: items, view: L.view, per: PERG(), cols: GCOLS(), hasMore: L.hasMore, list: L, liveLen: function () { return L.items.length + (idCardFor(L.items) ? 1 : 0); }, loading: L.loading, showPage: true,
                     onPrev: function () { searchGo(-1); }, onNext: function () { searchGo(1); }
                 }));
             }
@@ -755,17 +766,20 @@
             st.lview[st.tab] = view;
             if (list.length) {
                 box.appendChild(buildSection({
-                    items: list, view: view, per: PERG(), cols: GCOLS(), hasMore: false, loading: false,
+                    title: st.tab === 'world' ? tr('sg_sec_world', 'Skins in this world') : tr('sg_sec_favs', 'Your favorites'), items: list, view: view, per: PERG(), cols: GCOLS(), hasMore: false, loading: false,
                     onPrev: function () { localGo(-1); }, onNext: function () { localGo(1); }
                 }));
             } else msg = st.tab === 'world' ? tr('sg_empty_world', 'No mob in this world uses a skin yet.') : tr('sg_empty_favs', 'No favorites yet: press ☆ on a skin.');
         }
         box.scrollTop = prevScroll;
+        autoPick(box);
         status.textContent = msg;
         status.className = 'sg-status' + (isErr ? ' err' : '');
         prioritizeVisible();
         if (st.tab === 'world') lookupMeta(localList().filter((x) => !x.author || !x.name).map((x) => x.id));
     }
+    // Al abrir, el probador no se queda vacío: muestra la primera skin de la lista
+    function autoPick(box) { if (st.sel) return; const c = box.querySelector('.sg-card'); if (c && c._item) select(c._item); }
     // Las imágenes de las skins que se ven AHORA van primero en la fila de descargas
     function prioritizeVisible() {
         if (typeof window.mbwSkinPrefetch !== 'function') return;
