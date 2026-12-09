@@ -4693,3 +4693,19 @@ body.is-touch #mbw-play-hud .ph-bglayer .ph-bgl-b { left: 13px; top: 13px; }
 #mbw-play-hud .ph-f3 .f3-r { right: 6px; text-align: right; }
 #mbw-play-hud .ph-f3 i { color: #c8c8c8; font-style: normal; }
 body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
+
+/* 🎮 (mod MegaMan X) jugando como X o Zero: la vida arriba a la izquierda, corazones amarillos; encima los azules de Zero y los
+   celestes de la manzana dorada (en la misma fila, tapando a los amarillos) */
+#mbw-play-hud.mmx-hud .ph-bars .ph-hearts, #mbw-play-hud.mmx-hud .ph-bars .ph-absorb { visibility: hidden; }
+#mbw-play-hud .ph-mmxhp { position: absolute; left: 10px; top: 10px; z-index: 4; pointer-events: none; padding: 4px 5px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.25); border-radius: 4px; --mh: calc(var(--phi, 18px) * 1.25); }
+#mbw-play-hud .ph-mmxhp .mr { display: flex; gap: 2px; line-height: 0; }
+#mbw-play-hud .ph-mmxhp .mr-b, #mbw-play-hud .ph-mmxhp .mr-a { position: absolute; left: 5px; top: 4px; }
+#mbw-play-hud .ph-mmxhp i { position: relative; display: block; width: var(--mh); height: var(--mh); }
+#mbw-play-hud .ph-mmxhp i.n { visibility: hidden; }
+#mbw-play-hud .ph-mmxhp i b { position: absolute; inset: 0; background: url('assets/HEALTH.png') center / contain no-repeat; image-rendering: pixelated; }
+#mbw-play-hud .ph-mmxhp i b.hl { clip-path: inset(0 50% 0 0); }
+#mbw-play-hud .ph-mmxhp i b.e { filter: brightness(0) opacity(.45); }
+#mbw-play-hud .ph-mmxhp .mr-y i b:not(.e) { filter: sepia(1) saturate(10) hue-rotate(24deg) brightness(1.75) drop-shadow(0 0 1px rgba(0,0,0,.8)); }
+#mbw-play-hud .ph-mmxhp .mr-b i b { filter: sepia(1) saturate(7) hue-rotate(190deg) brightness(.95) drop-shadow(0 0 1px rgba(0,0,0,.8)); }
+#mbw-play-hud .ph-mmxhp .mr-a i b { filter: sepia(1) saturate(5) hue-rotate(155deg) brightness(1.55) drop-shadow(0 0 1px rgba(0,0,0,.8)); }
+#mbw-play-hud.mmx-hud .ph-coords { top: 54px; }

@@ -37,6 +37,9 @@
     const mmxActive = mmx('mmxActive', false), mmxKey = mmx('mmxKey', false), mmxStep = mmx('mmxStep', null), mmxDrawPlayer = mmx('mmxDrawPlayer', false),
         mmxDrawFx = mmx('mmxDrawFx', null), mmxTick = mmx('mmxTick', null), isMMX = mmx('isMMX', false), mmxMobHook = mmx('mmxMobHook', null), mmxDrawMobs = mmx('mmxDrawMobs', null);
     function modKey(e) { const L = MI.keyHandlers || []; for (let i = 0; i < L.length; i++) { try { if (L[i](e)) return true; } catch (er) { /* nada */ } } return false; }   // 🧩 (los mods ponen aquí sus teclas)
+    const mmxSoak = mmx('mmxSoak', null);   // 🎮 (mod MegaMan X) los corazones azules de Zero
+    const bmobHook = mmx('bmobHook', null), bmobStep = mmx('bmobStep', null), creeperBoom = mmx('creeperBoom', null);   // 👾 (mod Better Mobs)
+    function creeperPower(c) { const p = typeof MI.creeperPower === 'function' ? MI.creeperPower(c) : null; return p > 0 ? p : (c.charged ? 8 : 4); }
     const bgAct = mmx('bgAct', false), bgRight = mmx('bgRight', false), bgLeft = mmx('bgLeft', false);   // 🖼 (mod Backgrounds)
     const D = window.MB_PLAY_DATA || { blocks: {}, mobs: {} };
     const FPS = 50;                                   // el juego corre a 50 pasos por segundo (Main.js: set_fps(50))
@@ -669,6 +672,9 @@
             const t = Math.min(w.mbweAbs, Math.ceil(a)); w.mbweAbs -= t; a = Math.ceil(a) - t; hud.dirty = true;
             if (a <= 0) { S.p.hurt = 10; snd(Math.random() < .5 ? 'ouch1' : 'ouch2', { vary: .3 }); return; }
         }
+        if (a > 0 && c !== 'void' && mmxActive()) {                      // 💙 (mod MegaMan X) Zero: primero sus corazones azules
+            const r = mmxSoak(Math.ceil(a)); if (r != null && r < Math.ceil(a)) { a = r; hud.dirty = true; if (a <= 0) { S.p.hurt = 10; snd(Math.random() < .5 ? 'ouch1' : 'ouch2', { vary: .3 }); return; } }
+        }
         if (a !== 0) { w.health -= Math.ceil(a); if (a > 0) { S.p.hurt = 10; buzz(Math.min(120, 35 + 10 * Math.ceil(a))); snd(Math.random() < .5 ? 'ouch1' : 'ouch2', { vary: .3 }); } hud.dirty = true; }
     }
     const key2 = (n) => !!S.keys[n];
@@ -913,6 +919,7 @@
             else if (upNow && !P.upPrev && !P.djUsed && c && modOn('doublejump')) doubleJump(w, P, bx, by);   // (mods/doublejump)
             P.upPrev = upNow;
             if (mmxActive()) mmxStep(w, P, bx, by);                   // 🎮 (mod MegaMan X) correr, dash, saltar, pared
+            bmobStep(w, P);                                             // 👾 (mod Better Mobs) agarrado por un zombie, araña encima
         }
         // 🔊 pasos: cada cuadro que se camina suena el bloque de abajo (Game: distanceX > 1 -> blockSound)
         if (!w.fly && w.gamemode != 3 && !(w.dead > 0)) {
@@ -1850,6 +1857,7 @@
         else if (isGolem(c)) { if (villOn()) golemHook(id, c, d); }      // 🛡 (mod Villagers) el gólem de hierro
         else if (isMMX(c)) mmxMobHook(id, c, d);                       // 🎮 (mod MegaMan X) X y Zero
         else if ((c.type === 'spawnskin' || c.type === 'zombie') && villOn()) villMobHook(id, c, d);   // 🧑‍🌾 (mod Villagers) a dónde va el aldeano / tras quién va el zombie
+        if (c.type === 'zombie' || c.type === 'spider' || c.type === 'enderman' || c.type === 'creeper') { if (bmobHook(id, c, a, d) === 'gone') return; }   // 👾 (mod Better Mobs)
         if (a.teleports && Math.random() < (a.teleportRandomChance || 0)) teleportMob(c);
         const K = d.keys, fr = d.isFrightened, hops = a.hops == 1;
         const flying = a.special && a.special.indexOf('specialGravityFunction') >= 0;
@@ -1976,7 +1984,7 @@
                         const tp = isPl(c.target) ? (plPos(c.target) || c) : (mbwom.mobs[c.target] || c);
                         if (Math.pow(tp.x - c.x, 2) + Math.pow(tp.y - c.y, 2) >= 25) { if (c.fuse > 0) c.fuse--; }
                         else if (c.fuse < (a.fuseLength || 140)) c.fuse++;
-                        else { explode(c.x, -c.y, c.charged ? 8 : 4, id); c.health = 0; delete mbwom.mobs[id]; S.tmp.delete(id); return; }
+                        else { const pw = creeperPower(c); creeperBoom(c, pw); explode(c.x, -c.y, pw, id); c.health = 0; delete mbwom.mobs[id]; S.tmp.delete(id); return; }
                     }
                 } else if (c.fuse > 0) c.fuse--;
             } else if (!(c.attackCooldown > 0)) mobAttack(id, c, a);
@@ -3038,7 +3046,7 @@
                 info('Summoned ' + q + ' ' + t0 + (q === 1 ? '' : 's') + '.'); return;
             }
             case 'kill': w.dead = 1; info('O_O'); return;
-            case 'heal': w.health = 20; w.food = 1000; w.mbweThirst = 1000; hud.dirty = true; info('Health and hunger restored.'); return;   // (❤ y 🍗 completas)
+            case 'heal': w.health = 20; w.food = 1000; w.mbweThirst = 1000; if (w.mbweZhp != null) w.mbweZhp = 20; hud.dirty = true; info('Health and hunger restored.'); return;   // (❤ y 🍗 completas)
             case 'gamemode': {
                 const v = d[1]; const g = (v === 'survival' || v === 's' || v === '0') ? 0 : (v === 'creative' || v === 'c' || v === '1') ? 1 : (v === 'adventure' || v === 'a' || v === '2') ? 2 : (v === 'spectator' || v === 'sp' || v === '3') ? 3 : -1;
                 if (g < 0) { say('[INFO] gamemode survival|creative|adventure|spectator'); return; }
@@ -4385,6 +4393,7 @@
         if (S.tick % 10 === 0) tickAmbience();
         if (S.tick % 10 === 5) tickSpawners();
         if (S.tick % (FPS * 2) === 23) tickAnimals();                     // 🐷 animales cerca de los jugadores y los NPCs
+        if (S.tick % FPS === 37) { tickNight(); sunBurn(); }               // 🌙 monstruos de noche y en la oscuridad · ☀ se queman con el sol
         if (S.tick % (FPS * 10) === 37 && villOn()) golemVillageTick();   // 🛡 las aldeas con 3+ aldeanos tienen su gólem
         if (S.tick % 4 === 2) tickRedstone();
         if (S.tick % 3 === 1) tickPlateLook();
@@ -4672,6 +4681,65 @@
         });
     }
     window.mbwPlay.animals = { tick: function () { tickAnimals(); }, cap: ANIMAL_CAP };
+    // 🌙 MONSTRUOS DE NOCHE Y EN LA OSCURIDAD (como Mine Blocks / Minecraft): cada segundo, cerca de cada jugador (fuera de la
+    //   pantalla, de 16 a 34 bloques) puede salir un grupito de monstruos donde está oscuro: los mismos lugares que marca la
+    //   vista de luz (scripts/darkness.js spawnCodes: abajo de Y 70 siempre; arriba, solo de noche o en tormenta; nunca cerca de
+    //   una antorcha). En el Nether: zombie pigmen, magma cubes y a veces un ghast; en el End: endermen.
+    //   En pacífico no salen. Con el sol (de día, al aire libre, sin lluvia) los zombies y esqueletos que salieron de noche se queman.
+    const NIGHT_NEAR = 10;
+    const NIGHT_MOBS = { 1: [['zombie', 30], ['skeleton', 25], ['spider', 20], ['creeper', 25], ['enderman', 3]], 2: [['zombiepigman', 60], ['magmacube', 30], ['ghast', 6]], 3: [['enderman', 1]] };
+    function pickW(L) { let t = 0; L.forEach(function (q) { t += q[1]; }); let r = Math.random() * t; for (let i = 0; i < L.length; i++) { r -= L[i][1]; if (r <= 0) return L[i][0]; } return L[0][0]; }
+    function nightCodes(x, y0, h) { const DK = window.mbwDarkness; return DK && DK.spawnCodes ? DK.spawnCodes(x, y0, 1, h) : null; }
+    function nightFree(x, y, sc, night) {                                 // ¿puede salir un monstruo parado en (x, y)?
+        const c = nightCodes(x, y, 1); if (!c) return false;
+        return c[0] === 2 || (c[0] === 1 && night);
+    }
+    function tickNight() {
+        if (mpFollow() || !mbwom.scene) return;
+        const w = W(), sc = mbwom.currentScene || 1, L = NIGHT_MOBS[sc];
+        if (!L || w.difficulty === 'peaceful' || gameRule('domobspawning') === false) return;
+        const night = (Number(w.tim) || 0) >= 50;
+        let spawned = 0; for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (m && m.mbweSp === 1) spawned++; }
+        if (spawned >= MOB_CAP) return;
+        const halfW = (typeof canvas !== 'undefined' && tileSize > 0) ? canvas.width / tileSize / 2 : 16;
+        allPlPos().forEach(function (p, pi) {
+            if (spawned >= MOB_CAP || Math.random() > .5) return;
+            const px = p[0], py = -p[1];
+            let near = 0; for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (m && m.mbweNt && Math.abs(m.x - px) < 40 && Math.abs(-m.y - py) < 30) near++; }
+            if (near >= NIGHT_NEAR) return;
+            const lo = Math.max(16, pi === 0 ? halfW + 2 : 16);
+            const x = Math.floor(px + (Math.random() < .5 ? -1 : 1) * (lo + Math.random() * 18));
+            if (!mbwom.scene[x]) return;
+            const y0 = Math.max(1, Math.floor(py) - 16), h = 33, codes = nightCodes(x, y0, h); if (!codes) return;
+            const ok = []; for (let j = 0; j < h; j++) { const c = codes[j]; if (c === 2 || (c === 1 && night)) ok.push(y0 + h - 1 - j); }
+            if (!ok.length) return;
+            const y = ok[Math.random() * ok.length | 0], type = pickW(L);
+            if (!D.mobs[type]) return;
+            if (type === 'ghast') { for (let i = -2; i <= 2; i++) for (let j = 0; j < 5; j++) if (fg(x + i, y + j) !== 'air') return; }   // (el ghast necesita mucho espacio)
+            const n = type === 'ghast' || type === 'enderman' ? 1 : type === 'spider' || type === 'creeper' ? 1 + (Math.random() * 2 | 0) : 1 + (Math.random() * 3 | 0);
+            for (let i = 0; i < n && spawned < MOB_CAP; i++) {
+                const sx = x + (i === 0 ? 0 : (x > px ? 1 : -1) * Math.round(Math.random() * 3));   // (el grupito, hacia afuera: nunca más cerca del jugador)
+                let sy = -1; for (let dy = 0; dy <= 2 && sy < 0; dy++) { if (nightFree(sx, y + dy, sc, night)) sy = y + dy; else if (nightFree(sx, y - dy, sc, night)) sy = y - dy; }
+                if (sy < 0) continue;
+                const id = spawnMob(type, sx + .5, -sy, { mbweSp: 1, mbweNt: 1 });
+                if (id && mbwom.mobs[id]) { spawned++; if (type === 'magmacube') { mbwom.mobs[id].size = 1 + (Math.random() * 3 | 0); mbwom.mobs[id].health = maxHealth(mbwom.mobs[id]); } }
+            }
+        });
+    }
+    // ☀ los que salieron de noche y se queman con el sol (zombies, esqueletos)
+    function sunBurn() {
+        const w = W(); if (mpFollow() || (mbwom.currentScene || 1) !== 1 || (Number(w.tim) || 0) >= 50 || Number(w.raining) > 0) return;
+        for (const id in mbwom.mobs) {
+            const m = mbwom.mobs[id]; if (!m || !m.mbweNt || m.dead > 0) continue;
+            const a = D.mobs[m.type]; if (!a || a.burnsInSun != 1) continue;
+            const x = Math.floor(m.x), y = Math.floor(-m.y + .5); if (y < 70) continue;
+            const t0 = fg(x, y), t1 = fg(x, y + 1); if (t0 === 'wr' || t1 === 'wr') continue;
+            let sky = true; const top = colTop(x);
+            for (let yy = y + 2; yy < top; yy++) { const t = fg(x, yy); if (t && t !== 'air' && !(bd(t, 'walkThroughBlock') == 1 && t.slice(0, 2) !== 'lv')) { sky = false; break; } }
+            if (sky) { const d = tmpOf(id); d.onFire = Math.max(d.onFire || 0, 3 * FPS); }
+        }
+    }
+    window.mbwPlay.night = { tick: function () { tickNight(); }, burn: function () { sunBurn(); }, near: NIGHT_NEAR };
     // 👻 Mobs lejanos que desaparecen (como en Minecraft): solo los que salieron de un spawner jugando (los que pusiste en el editor
     // NUNCA desaparecen), y no si tienen nombre o están domesticados. A más de 64 bloques de todos los jugadores: se van ya;
     // entre 32 y 64: poco a poco (1 de cada 800 por paso). Así no se juntan cientos de mobs lejos que nadie ve.
@@ -5489,8 +5557,8 @@
                 if (EFFECT_ICONS[k]) { const im = document.createElement('img'); im.src = 'assets/UI/' + EFFECT_ICONS[k] + '.png'; im.alt = ''; sp.appendChild(im); }   // 🧪 su dibujo
                 sp.appendChild(document.createTextNode(q.slice(q.indexOf('~') + 1))); ef.appendChild(sp);
             }); }
-            // arriba a la izquierda, uno debajo del otro: coordenadas (más grandes) → FPS → efectos
-            const co0 = ar.querySelector('.ph-coords'), fpsOn = OPTS.fpsShow === true, topC = 10, hC = (co0 && co0.offsetHeight) ? co0.offsetHeight + 2 : 34, hF = 30;   // (lo alto de las coordenadas: cambia con la pantalla)
+            // arriba a la izquierda, uno debajo del otro: (🎮 la vida de MegaMan X) → coordenadas (más grandes) → FPS → efectos
+            const co0 = ar.querySelector('.ph-coords'), fpsOn = OPTS.fpsShow === true, topC = 10 + (this.el.classList.contains('mmx-hud') ? 42 : 0), hC = (co0 && co0.offsetHeight) ? co0.offsetHeight + 2 : 34, hF = 30;   // (lo alto de las coordenadas: cambia con la pantalla)
             const fe = this.el.querySelector('.ph-fps');
             if (fe) fe.style.top = (topC + (OPTS.coords ? hC : 0)) + 'px';
             ef.style.top = (topC + (OPTS.coords ? hC : 0) + (fpsOn ? hF : 0) + 2) + 'px';

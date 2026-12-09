@@ -46,7 +46,13 @@
         lava: { r: 6.5, group: 3 },            // group: en lagos grandes, una luz por cada cuadro de 3 x 3 (rápido)
         acid: { r: 6.5, group: 3 },
         odd: { r: 4.5, dark: 0.75 },
-        player: { r: 3.5 }
+        player: { r: 3.5 },
+        // ✨ luces que se mueven (los disparos de energía del mod MegaMan X, la explosión del creeper de Better Mobs): window.mbwDynLights()
+        dynS: { r: 3, color: [255, 235, 110], glow: 0.45 },
+        dynG: { r: 4.5, color: [120, 255, 110], glow: 0.55 },
+        dynB: { r: 5.5, color: [90, 190, 255], glow: 0.6 },
+        dynP: { r: 7, color: [255, 90, 220], glow: 0.45 },
+        dynO: { r: 9, color: [255, 170, 60], glow: 0.7 }
     };
     D.LIGHTS = LIGHTS;
     // 🎚️ Qué tan opaca se ve la oscuridad: el % es lo más oscuro (Y 66 y más abajo); arriba (Y 90) queda en la misma proporción que antes
@@ -138,6 +144,8 @@
                 if (isFinite(x) && isFinite(y)) out.push({ x: x, y: y + 1 });
             }
         } catch (e) { /* nada */ }
+        // ✨ luces que se mueven (mods): { x, y (hacia arriba), kind: 'dynS' | 'dynG' | 'dynB' | 'dynP' | 'dynO' }
+        try { const f = window.mbwDynLights; if (typeof f === 'function') (f() || []).forEach(function (q) { if (q && isFinite(q.x) && isFinite(q.y) && LIGHTS[q.kind]) out.push({ x: q.x, y: q.y, kind: q.kind }); }); } catch (e) { /* nada */ }
         return out;
     }
     D.remoteTiles = remoteTiles;
@@ -265,7 +273,7 @@
         }
         const pt = playerTile();
         if (pt) found.push({ x: pt.x, y: pt.y, kind: 'player' });
-        remoteTiles().forEach(function (q) { found.push({ x: q.x, y: q.y, kind: 'player' }); });
+        remoteTiles().forEach(function (q) { found.push({ x: q.x, y: q.y, kind: q.kind || 'player' }); });
         if (!far) { D.lastA = A; D.lastX0 = X0; D.lastY1 = Y1; D.lastW = w; D.lastH = h; }   // (para decir el % de luz bajo el mouse)
         // calidad de las luces: media = las 24 más cercanas al centro, baja = las 10 más cercanas (y sin brillo de color)
         const LMAX = LQ === 'low' ? 10 : LQ === 'medium' ? 24 : 0;
