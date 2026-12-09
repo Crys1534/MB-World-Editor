@@ -4673,3 +4673,23 @@ body.mbw-no-glint #mbw-play-hud .ph-slot canvas.ph-glint { display: none; }
 #play-menu .pm-mmx { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 #play-menu .pm-mmx-t { font-weight: 600; margin-right: 2px; }
 #play-menu .pm-mmx-b.on { outline: 2px solid #4fc3ff; background: #2b5d8a; color: #fff; }
+
+/* 🖼 (mod Backgrounds) el botón para cambiar de capa, a la derecha del inventario */
+#mbw-play-hud .ph-bglayer.ph-side { left: calc(50% + 260px); }
+body.is-touch #mbw-play-hud .ph-bglayer.ph-side { left: calc(50% + 222px); }
+#mbw-play-hud .ph-bglayer span { position: absolute; width: 16px; height: 16px; border: 2px solid #222; box-sizing: border-box; }
+#mbw-play-hud .ph-bglayer .ph-bgl-a { left: 9px; top: 8px; background: #5a5a5a; }
+#mbw-play-hud .ph-bglayer .ph-bgl-b { left: 16px; top: 15px; background: #9c7a4a; }
+#mbw-play-hud .ph-bglayer.on { opacity: 1; outline: 2px solid #8fd3ff; }
+#mbw-play-hud .ph-bglayer.on .ph-bgl-a { background: #8fd3ff; z-index: 1; }
+#mbw-play-hud .ph-bglayer.on .ph-bgl-b { background: #4a3a24; }
+body.is-touch #mbw-play-hud .ph-bglayer .ph-bgl-a { left: 6px; top: 6px; }
+body.is-touch #mbw-play-hud .ph-bglayer .ph-bgl-b { left: 13px; top: 13px; }
+
+/* 🐞 (mod Better F3) la pantalla de información */
+#mbw-play-hud .ph-f3 { position: absolute; inset: 0; pointer-events: none; z-index: 5; font: 13px/1.35 'Courier New', Courier, monospace; color: #fff; text-shadow: 1px 1px 0 #000; }
+#mbw-play-hud .ph-f3 .f3-l, #mbw-play-hud .ph-f3 .f3-r { position: absolute; top: 48px; max-width: 46%; background: rgba(0,0,0,.5); padding: 5px 7px; border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mbw-play-hud .ph-f3 .f3-l { left: 6px; }
+#mbw-play-hud .ph-f3 .f3-r { right: 6px; text-align: right; }
+#mbw-play-hud .ph-f3 i { color: #c8c8c8; font-style: normal; }
+body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }

@@ -436,7 +436,7 @@
    else mob[f.key] = spec.extra[f.key];
   });
   // 🧑‍🌾 (mod Villagers) un aldeano con oficio desde el Mob Browser: sus tradeos se arman cuando empieza a jugar
-  if (rawSpec && /^mmx_(x|zero)$/.test(rawSpec.vill || '') && mob.type === 'spawnskin') { mob.mbweMMX = { c: rawSpec.vill.slice(4) }; delete mob.skin; if (!(Number(mob.health) > 20)) mob.health = 32; }   // 🎮 (mod MegaMan X) X o Zero
+  if (rawSpec && /^mmx_(x|zero)$/.test(rawSpec.vill || '') && mob.type === 'spawnskin') { mob.mbweMMX = { c: rawSpec.vill.slice(4) }; if (!mob.skin && window.mbwMMX) mob.skin = Number(window.mbwMMX.skins[mob.mbweMMX.c]); if (!(Number(mob.health) > 20)) mob.health = 32; }   // 🎮 (mod MegaMan X) X o Zero
   else if (rawSpec && rawSpec.vill === 'golem' && mob.type === 'spawnskin') { mob.mbweGolem = { pc: 0, hx: Number(mob.x) || 0 }; mob.health = 100; mob.aggro = 'passive'; }   // 🛡 (mod Villagers) el gólem de hierro
   else if (rawSpec && rawSpec.vill && mob.type === 'spawnskin') {
     mob.mbweVillager = rawSpec.vill === 'baby' ? { p: 'none', lv: 1, xp: 0, t: [], tr: 0, job: null, bb: Date.now() + 20 * 60 * 1000 }   // 👶 (crece en 20 min)
@@ -1937,11 +1937,11 @@
     window.mbwMMX.browserItems().forEach(function (V) {
      const d = mk('div', 'mob-item selectable mob-villager mob-mmx');
      d.dataset.mob = 'spawnskin'; d.dataset.vill = V.vill; d.title = V.name;
-     const im = document.createElement('img'); if (V.img) im.src = V.img; im.style.imageRendering = 'pixelated';
+     const im = document.createElement('img'); paintSkinImg(im, V.skin);
      d.appendChild(im); d.appendChild(mk('span', 'mob-name', V.name));
      d.onclick = function () {
       window.previewMob('spawnskin');
-      if (S.spec) { S.spec.extra.skin = ''; if ('aggro' in S.spec.extra) S.spec.extra.aggro = 'passive'; S.spec.vill = V.vill; S.spec.health = 32; renderAll(); }
+      if (S.spec) { S.spec.extra.skin = V.skin; if ('aggro' in S.spec.extra) S.spec.extra.aggro = 'passive'; S.spec.vill = V.vill; S.spec.health = 32; renderAll(); }
       grid.querySelectorAll('.mob-item').forEach(function (n) { n.classList.toggle('selected', n === d); });
      };
      grid.appendChild(d);

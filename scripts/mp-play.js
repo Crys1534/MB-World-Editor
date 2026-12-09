@@ -595,6 +595,7 @@
         if (t === 'juego_logros') { if (window.mbwAch) window.mbwAch.merge(d.t); return; }                                        // 🏆 la tabla entera (al entrar)
         if (t === 'juego_domar') { if (iMove(d) && mbwom.mobs && mbwom.mobs[d.id]) { mbwom.mobs[d.id].tamed = true; mbwom.mobs[d.id].tamedBy = 'player'; mbwom.mobs[d.id].target = null; } return; }
         if (t === 'juego_tiempo') { try { if (d.tim != null) mbwom.world.tim = Number(d.tim) || 0; } catch (e) { /* nada */ } return; }   // 🛏 alguien durmió: ya es de día
+        if (t === 'juego_bg') { if (d.peerId !== myPeer() && window.mbwBgLayer && window.mbwBgLayer.net) window.mbwBgLayer.net(d); return; }   // 🖼 (mod Backgrounds) los bloques de la capa de fondo
         if (t === 'juego_mmx') { if (sceneOk(d) && d.peerId !== myPeer() && window.mbwMMX && window.mbwMMX.net) window.mbwMMX.net(d); return; }   // 🎮 (mod MegaMan X) los disparos y el sable de los demás
         if (t === 'juego_golem') { if (sceneOk(d) && window.mbwPlay && window.mbwPlay.golem) window.mbwPlay.golem.net(d); return; }   // 🛡 (mod Villagers) un invitado reparó al gólem
         if (t === 'juego_vill') { if (sceneOk(d) && d.peerId !== myPeer() && window.mbwPlay && window.mbwPlay.villNet) window.mbwPlay.villNet(d); return; }   // 🧑‍🌾 (mod Villagers) tradeos y curas

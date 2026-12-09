@@ -631,6 +631,7 @@ function renderWorldToBuffer() {
     if (nsBgCanvas.width !== offscreenCanvas.width || nsBgCanvas.height !== offscreenCanvas.height) { nsBgCanvas.width = offscreenCanvas.width; nsBgCanvas.height = offscreenCanvas.height; nsBgCtx.imageSmoothingEnabled = false; }
     paintWorldBackground(nsBgCtx, nsBgCanvas.width, nsBgCanvas.height);
     offscreenCtx.clearRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+    if (window.mbwBgLayer) { try { window.mbwBgLayer.draw(offscreenCtx, Math.floor(camera.x), Math.floor(camera.y), grid.width, grid.height, canvas.height); } catch (e) { /* nada */ } }   // 🖼 (mod Backgrounds) la capa de fondo, detrás de los bloques
 
     // 🧩 ▶ Modo Jugar: el mundo se pega por trozos ya dibujados (scripts/chunk-render.js); si no se puede, bloque por bloque
     const byChunks = window.mbwChunks && window.mbwChunks.draw(offscreenCtx, Math.floor(camera.x), Math.floor(camera.y), grid.width, grid.height, canvas.height);
@@ -781,6 +782,7 @@ function renderSmoothBuffers() {
     const bw = blocksCanvas.width, bh = blocksCanvas.height;
     blocksCtx.clearRect(0, 0, bw, bh);
     const cx = Math.floor(camera.x + 1e-6), cy = Math.floor(camera.y + 1e-6);
+    if (window.mbwBgLayer) { try { window.mbwBgLayer.draw(blocksCtx, cx, cy, grid.width + 1, grid.height + 1, bh); } catch (e) { /* nada */ } }   // 🖼 (mod Backgrounds)
     const ts = tileSize;
     const tw = Math.ceil(ts) + 0.8;
 

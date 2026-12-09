@@ -36,6 +36,8 @@
     const mmx = (n, d) => function () { return typeof MI[n] === 'function' ? MI[n].apply(this, arguments) : d; };
     const mmxActive = mmx('mmxActive', false), mmxKey = mmx('mmxKey', false), mmxStep = mmx('mmxStep', null), mmxDrawPlayer = mmx('mmxDrawPlayer', false),
         mmxDrawFx = mmx('mmxDrawFx', null), mmxTick = mmx('mmxTick', null), isMMX = mmx('isMMX', false), mmxMobHook = mmx('mmxMobHook', null), mmxDrawMobs = mmx('mmxDrawMobs', null);
+    function modKey(e) { const L = MI.keyHandlers || []; for (let i = 0; i < L.length; i++) { try { if (L[i](e)) return true; } catch (er) { /* nada */ } } return false; }   // 🧩 (los mods ponen aquí sus teclas)
+    const bgAct = mmx('bgAct', false), bgRight = mmx('bgRight', false), bgLeft = mmx('bgLeft', false);   // 🖼 (mod Backgrounds)
     const D = window.MB_PLAY_DATA || { blocks: {}, mobs: {} };
     const FPS = 50;                                   // el juego corre a 50 pasos por segundo (Main.js: set_fps(50))
     const migAcc = (b, a) => b / 2 / (1 + Math.sqrt(a));
@@ -2541,6 +2543,7 @@
             if (rightFresh && useItemLife(mw, bx, by)) { S.mine = null; S.swing = 15; return; }        // 🔥 mechero, 🎣 caña, azadón, harina de hueso, balsa, vagoneta
             if (rightFresh && !S.p.sneaking && blockDist(bx, by) <= REACH + 1 && useBlock(bx, by)) { S.mine = null; S.swing = 15; return; }   // puertas, trampillas, bloque musical, camas
             if (SHOT[selType()]) { startDraw(rightFresh); S.mine = null; return; }      // 🏹 arco, ❄ bola de nieve, shuriken de hueso, lanza
+            if (bgAct() && bgRight(mw)) { S.mine = null; return; }       // 🖼 (mod Backgrounds) poner en la capa de fondo
             if (S.placeDelay >= 6 && bpBuildTry(mw)) { S.placeDelay = 0; S.swing = 15; S.mine = null; return; }   // 🏗 (mod Build This) construir el plano
             S.rightFresh = rightFresh;
             if (S.placeDelay >= 6 && placeBlock(mw)) { S.placeDelay = 0; S.swing = 15; if (S.zoneAt !== S.tick) ach(1); const px2 = Math.floor(mw.x), py2 = Math.floor(mw.y); golemCheck(px2, py2); witherCheck(px2, py2); ironGolemCheck(px2, py2); if (CROPS[fg(px2, py2)] && !cropStage(px2, py2)) setCrop(px2, py2, 1); }
@@ -2558,6 +2561,7 @@
         if (mid) { attackMob(mid); buzz(15); S.swing = 15; S.placeDelay = 0; S.mine = null; return; }
         const pid = playerUnderMouse(mw);                              // 🎮 otro jugador
         if (pid) { attackPlayer(pid); buzz(15); S.swing = 15; S.placeDelay = 0; S.mine = null; return; }
+        if (bgAct() && bgLeft(mw)) { S.mine = null; return; }            // 🖼 (mod Backgrounds) quitar de la capa de fondo
         // ⛏🎯 (app de Android + herramienta: el bloque más cercano hacia donde apunta el dedo)
         const sm = smartOn() ? smartTarget(w, mw) : null;
         S.smart = sm;
@@ -3014,8 +3018,19 @@
                     for (let i = 0; i < q; i++) { if (d[1] === 'villager') spawnMob('spawnskin', x, y, { skin: MI.VSKIN.none, aggro: 'passive', mbweVillager: vNew('none') }); else spawnMob('zombie', x, y, { mbweZV: { v: vNew('none'), skin: MI.VSKIN.none } }); }
                     info('Summoned ' + q + ' ' + d[1] + (q === 1 ? '' : 's') + '.'); return;
                 }
+                // 💀 (mod Wither) /summon wither · 🎮 (mod MegaMan X) /summon x · /summon zero
+                const MODMOB = { wither: witherOn() ? function (x, y) { spawnMob('spawnskin', x, y, { skin: Number(MI.WTH_SKIN) }); } : null,
+                    x: modOn('megamanx') && window.mbwMMX ? function (x, y) { window.mbwMMX.summon('x', x, y); } : null,
+                    zero: modOn('megamanx') && window.mbwMMX ? function (x, y) { window.mbwMMX.summon('zero', x, y); } : null };
+                if (MODMOB[d[1]]) {
+                    let q = 1; if (d[2] != null) { q = parseInt(d[2], 10); if (!(q >= 1 && q <= 20)) { say('[INFO] Quantity must a number from 1-20.'); return; } }
+                    let x = w.worldX, y = w.worldY;
+                    if (d.length >= 5) { const a = coord(d[3], 'x'), b = coord(d[4], 'y'); if (isNaN(a) || isNaN(b)) { say('[INFO] Invalid location.'); return; } x = a; y = -b; }
+                    for (let i = 0; i < q; i++) MODMOB[d[1]](x, y);
+                    info('Summoned ' + q + ' ' + d[1] + (q === 1 ? '' : 's') + '.'); return;
+                }
                 const t0 = d[1] || ''; const t = MOB_ALIAS[t0] || t0;
-                if (!D.mobs[t] || t === 'player') { say('[INFO] "' + t0 + '" is not a mob.'); return; }
+                if (!D.mobs[t] || t === 'player') { say('[INFO] "' + t0 + '" is not a mob.' + (t0 === 'wither' ? ' (Install the Wither mod: Pause > Mods)' : '')); return; }
                 let q = 1; if (d[2] != null) { q = parseInt(d[2], 10); if (!(q >= 1 && q <= 20)) { say('[INFO] Quantity must a number from 1-20.'); return; } }
                 let x = w.worldX, y = w.worldY;
                 if (d.length >= 5) { const a = coord(d[3], 'x'), b = coord(d[4], 'y'); if (isNaN(a) || isNaN(b)) { say('[INFO] Invalid location.'); return; } x = a; y = -b; }
@@ -6003,6 +6018,7 @@
         }
         if (S.mobPlace && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); mobPlaceStop(); return; }   // 🐷 (dejar de poner mobs)
         if (e.code === 'KeyM' && !e.repeat && !mpFollow()) { e.preventDefault(); e.stopImmediatePropagation(); mobBrowse(); return; }   // 🐷 M: el Mob Browser (solo el anfitrión)
+        if (modKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // 🧩 teclas de los mods (B = capa de fondo, F3 = información)
         if (S.bpPlace && (e.code === 'Escape' || e.code === 'KeyR')) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code === 'KeyR') bpMirror(); else bpPlaceCancel(); return; }   // 🏗 (eligiendo dónde va el plano)
         if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); openPause(); return; }   // ⏸ Esc abre el menú de pausa (como el juego)
         if (e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); toggleInv(); return; }
