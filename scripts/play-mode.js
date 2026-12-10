@@ -85,7 +85,7 @@
         return (v === null || v === undefined || v === '' || v === 0) ? 'air' : String(v);
     }
     const key = (x, y) => 'blockX' + x + 'Y' + y;
-    const ach = (n) => { try { if (window.mbwAch) window.mbwAch.unlock(n); } catch (e) { /* nada */ } };   // 🏆 logro (scripts/play-ach.js)
+    const ach = (n) => { try { if (window.mbwAch) window.mbwAch.unlock(n); } catch (e) { /* nada */ } };   // 🏆 logro (scripts/play-extras.js)
     const nearMe = (x, y, r) => { const w = W(); return Math.hypot(x - w.worldX, y - w.worldY) <= (r || 8); };
     // 🔊 sonidos del juego (scripts/game-sfx.js). gx, gy = posición como la guarda el juego (y hacia abajo = negativo,
     // igual que worldY y los mobs): el volumen baja con la distancia al Player y suena del lado donde está.
@@ -2888,7 +2888,7 @@
         const d = c.toLowerCase().split(/\s+/).filter(Boolean);
         if (!d.length) return;
         if (d[0] === 'cls') { cmdLog.length = 0; chat.dirty = true; return; }
-        // 🛡 /kick /ban /unban /banlist /mute /unmute: solo el anfitrión del servidor (scripts/mp-mod.js); no dependen de "Commands" del mundo
+        // 🛡 /kick /ban /unban /banlist /mute /unmute: solo el anfitrión del servidor (scripts/mp-extras.js); no dependen de "Commands" del mundo
         if (window.MP_MOD_CMDS && window.MP_MOD_CMDS.indexOf(d[0]) >= 0 && typeof window.mpModCommand === 'function') { say('[INFO] ' + window.mpModCommand(d[0], c.split(/\s+/).slice(1).join(' '))); return; }
         // ↩ /back: todos lo pueden usar siempre (aunque no tengan permiso para comandos): volver a donde moriste
         if (d[0] === 'back') { doBack(); return; }

@@ -2957,7 +2957,7 @@ body.mbw-shapes-on .hotbar-slot:nth-child(2)::before { content: "2"; }
 .hotbar-slot.mbw-picked { animation: mbwPicked .5s ease-out; }
 body.mbw-shapes-on .hotbar-slot { position: relative; }
 
-/* ===== 🩺 Revisar mundo (scripts/world-validator.js) ===== */
+/* ===== 🩺 Revisar mundo (scripts/world-check.js) ===== */
 .mbw-check-btn { margin-top: 6px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border, #555); background: var(--bg-dark, #222); color: var(--text, #fff); font-weight: 700; cursor: pointer; }
 .mbw-check-btn:hover { filter: brightness(1.2); }
 .mbw-check-modal { position: fixed; inset: 0; z-index: 100060; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -3451,7 +3451,7 @@ body.is-touch #mbw-play-hud .ph-area .ph-gear { width: 48px; height: 48px; font-
 .pm-btn.pm-mute.on, .pm-btn.pm-unban { background: #3d7a3a; }
 .pm-prow .pm-pl-tag { flex: 0 0 auto; }
 .pm-prow .pm-pl-name { flex: 1 1 auto; min-width: 0; }
-/* 📡 se cayó la conexión: reconectando (scripts/mp-mod.js) */
+/* 📡 se cayó la conexión: reconectando (scripts/mp-extras.js) */
 .mp-reconnect-banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 100050; background: rgba(20, 20, 20, .88); color: #ffd54a; border: 2px solid #ffd54a; border-radius: 8px; padding: 8px 16px; font: 600 15px Arial, sans-serif; pointer-events: none; max-width: calc(100vw - 32px); text-align: center; animation: mpRcPulse 1.4s ease-in-out infinite; }
 @keyframes mpRcPulse { 50% { opacity: .65; } }
 .pm-btn.pm-inv:disabled { background: #555; cursor: default; }
@@ -3597,7 +3597,7 @@ body.pinv-book-open #inventory-modal.pinv-mb .inv-modal-window { --s: clamp(22px
 .pinv-anvil-cost { min-height: 1.1em; font: calc(var(--s, 48px) * .42)/1.1 'Pixeltype', 'RainyHearts', monospace; color: #2e7d32; }
 .pinv-anvil-cost.poor { color: #b71c1c; }
 #inventory-modal.pinv-mb .pinv-anvil-box .pinv-label { align-self: flex-start; }
-/* 🏆 logros: aviso arriba y la lista del menú de pausa (scripts/play-ach.js, scripts/play-menu.js) */
+/* 🏆 logros: aviso arriba y la lista del menú de pausa (scripts/play-extras.js, scripts/play-menu.js) */
 .ach-toast { position: fixed; top: 12px; right: 12px; z-index: 100060; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; background: #1f1f1f; border: 3px solid #555; border-radius: 6px; box-shadow: inset 2px 2px 0 #3a3a3a, 0 6px 18px rgba(0,0,0,.5); color: #fff; font-family: 'Pixeltype', 'RainyHearts', monospace; transform: translateY(-140%); transition: transform .35s ease; pointer-events: none; max-width: calc(var(--vw, 100vw) - 32px); }
 .ach-toast.show { transform: none; }
 .ach-toast-ic { font-size: 26px; line-height: 1; }
@@ -3802,7 +3802,7 @@ body.kb-open #mbw-play-hud .ph-chat.open .ph-chat-sug { max-height: 24vh; }
 #inventory-modal.pinv-mb .pinv-top > #pinv-trash.pinv-trash-side ~ #pinv-craft-box .pinv-craft-extra { justify-content: flex-start; }
 #inventory-modal.pinv-mb .pinv-top > #pinv-trash.pinv-trash-side ~ #pinv-craft-box .pinv-book-btn { margin-left: calc(var(--s) * 1.2); }
 
-/* 🔒 Mapa de servidor: solo Play y Test (scripts/server-map.js) */
+/* 🔒 Mapa de servidor: solo Play y Test (scripts/mp-extras.js) */
 body.mbw-server-map #ribbon .tab-content,
 body.mbw-server-map #ribbon .ribbon-tabs-container > .tab-btn:not(#btn-world-info),
 body.mbw-server-map #addons-dropdown-container,
@@ -3812,7 +3812,7 @@ body.mbw-server-map #float-chat-btn ~ #hotbar-container { opacity: .35; pointer-
 #sm-banner { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 40; background: rgba(20, 24, 33, .88); color: #f5d76e; border: 1px solid rgba(241, 196, 15, .6); border-radius: 18px; padding: 6px 14px; font-size: 14px; font-weight: bold; pointer-events: auto; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 body.mbw-playing #sm-banner { display: none !important; }
 
-/* ＋ Invitar a editar · 💡 recomendación (scripts/invite-tip.js) */
+/* ＋ Invitar a editar · 💡 recomendación (scripts/mp-extras.js) */
 .mp-live-zone { display: flex; align-items: center; gap: 6px; }
 .mp-invite-plus { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.55); background: rgba(52, 152, 219, .25); color: #fff; font-size: 20px; font-weight: bold; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; }
 .mp-invite-plus:hover { background: rgba(52, 152, 219, .55); border-style: solid; }
@@ -3840,7 +3840,7 @@ body.mbw-playing #sm-banner { display: none !important; }
 .it-bub-inv { background: #9b59b6; color: #fff; }
 .it-bub-ok { background: #dfe6e9; color: #2c3e50; }
 
-/* 🩺 Prueba de conexión (scripts/net-test.js) */
+/* 🩺 Prueba de conexión (scripts/mp-extras.js) */
 .nt-open-btn { display: block; margin: 10px auto 0; background: transparent; color: #bdc3c7; border: 1px solid #5d6d7e; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 15px; }
 .nt-open-btn:hover { color: #fff; border-color: #95a5a6; }
 #nt-modal { position: fixed; inset: 0; z-index: 10000050; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
@@ -3908,7 +3908,7 @@ body.is-touch #mbw-play-hud .ph-ptab { top: 66px; font-size: 12px; min-width: 12
 #mbw-play-hud .ph-pt-row.host .ph-pt-name { color: #87CEEB; font-weight: bold; }   /* celeste (sky blue), no cyan */
 #mbw-play-hud .ph-pt-ach { flex: 0 0 auto; font-size: .9em; opacity: .9; }
 
-/* 🔗 copiar el link para entrar a un servidor (scripts/url-join.js) */
+/* 🔗 copiar el link para entrar a un servidor (scripts/mp-extras.js) */
 .uj-link { background: #2c3e50; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; padding: 4px 8px; margin-right: 6px; font-size: 18px; cursor: pointer; line-height: 1; }
 .uj-link:hover { background: #3d5a73; }
 .uj-room-link { font-size: 18px !important; }

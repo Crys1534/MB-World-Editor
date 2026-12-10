@@ -139,7 +139,7 @@ window.loadPublicServers = function() {
                 continue; 
             }
 
-            if (s.access === 'private' && s.hostUid !== myUID) continue;   // sala creada para dejar entrar a alguien que lo pidió (scripts/join-requests.js)
+            if (s.access === 'private' && s.hostUid !== myUID) continue;   // sala creada para dejar entrar a alguien que lo pidió (scripts/mp-extras.js)
             if (s.access === 'friends_only' && s.hostUid !== myUID) {
                 if (!misAmigosConfirmados.includes(s.hostUid)) continue; 
             }

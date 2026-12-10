@@ -433,7 +433,7 @@ window.hostMultiplayerSession = function(opts) {
     window.mpGen = Number(opts.gen) || 0;
     window.mpEditPerms = Object.assign({}, opts.perms || {});      // quién puede editar el mundo (por defecto nadie: solo ver; los "Editor" guardados de este mundo, al entrar)
     window.mpPermLevels = Object.assign({}, opts.levels || {});    // View / Editor / Builder de cada uno en esta sesión (scripts/mp-live.js)
-    // 💾 servidor permanente (scripts/mp-saved.js): en qué lugar se guarda y de quién es · 🔒 servidor = mapa para jugar (scripts/server-map.js)
+    // 💾 servidor permanente (scripts/mp-saved.js): en qué lugar se guarda y de quién es · 🔒 servidor = mapa para jugar (scripts/mp-extras.js)
     window.mpSlot = opts.slot || null;
     window.mpSlotOwner = opts.slotOwner || null;
     window.mpServerKind = !!opts.server;
@@ -567,7 +567,7 @@ window.disconnectFromMultiplayer = function(silent) {
     }
     
     if (misClientes && misClientes.length > 0) {
-        // 👑 si quedan jugadores, el servidor sigue con otro anfitrión (scripts/mp-host.js); si no, se cierra
+        // 👑 si quedan jugadores, el servidor sigue con otro anfitrión (scripts/mp-extras.js); si no, se cierra
         const migra = isHost && typeof window.mpHostLeaving === 'function' && window.mpHostLeaving();
         // 👥 grupo del mundo: me fui (si la sala sigue con otro anfitrión) o fui el último (se cierra)
         try { if (isHost) { if (migra) { if (typeof window.mbwWorldGroupLeft === 'function') window.mbwWorldGroupLeft(localStorage.getItem('mbw_uid'), localStorage.getItem('mbw_username') || 'Player', false); } else if (typeof window.mbwWorldGroupClosing === 'function') window.mbwWorldGroupClosing(); } } catch (e) { /* nada */ }
@@ -639,7 +639,7 @@ function setupHostConnection(conn) {
     conn.on('data', function(data) {
         if (!data || typeof data !== 'object') return;
         conn.__lastSeen = Date.now();
-        if (data.tipo === 'hb') { conn.__hb = true; return; }   // 💓 "sigo aquí" (scripts/mp-host.js): no se pasa a nadie
+        if (data.tipo === 'hb') { conn.__hb = true; return; }   // 💓 "sigo aquí" (scripts/mp-extras.js): no se pasa a nadie
         if (MP_HOST_ONLY[data.tipo] || conn.__banned) return;   // (un jugador no puede mandar "te expulsaron", "se cerró el servidor"...)
         if (data.tipo === "player_info" && typeof window.mpModOnJoin === 'function' && window.mpModOnJoin(conn, data)) return;   // 🚫 baneado
         if (typeof window.mpModDropChat === 'function' && window.mpModDropChat(conn, data)) return;   // 🔇 silenciado: su mensaje no se pasa
@@ -1321,9 +1321,9 @@ window.declineServerInvite = function(senderUid) {
 window.kickPlayer = function(targetUid, targetName) {
     if (!isHost) return;
     if (!confirm(tmsg('msg_kick_confirm', "Are you sure you want to kick {name} from your server?", { name: targetName }))) return;
-    if (typeof window.mpKick === 'function') window.mpKick(targetUid, targetName);   // (scripts/mp-mod.js)
+    if (typeof window.mpKick === 'function') window.mpKick(targetUid, targetName);   // (scripts/mp-extras.js)
 };
-// 🚫 banear (ya no puede volver a entrar a este mundo) y 🔇 silenciar, con pregunta (scripts/mp-mod.js)
+// 🚫 banear (ya no puede volver a entrar a este mundo) y 🔇 silenciar, con pregunta (scripts/mp-extras.js)
 window.banPlayer = function(targetUid, targetName) {
     if (!isHost) return;
     if (!confirm(tmsg('mp_ban_confirm', "Ban {name}? They will not be able to join this world again (you can unban them later).", { name: targetName }))) return;

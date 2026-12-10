@@ -23,7 +23,7 @@
     }
 
     // 💀 la última muerte de cada jugador se guarda en el mundo (mbweDeaths: { uid: { n: nombre, x, y (como las coordenadas
-    //    de la pantalla), s: dimensión, t: cuándo, v: cayó al vacío } }). El editor la muestra (scripts/death-marks.js).
+    //    de la pantalla), s: dimensión, t: cuándo, v: cayó al vacío } }). El editor la muestra (scripts/play-extras.js).
     function deathSave(uid, name, p) {
         const w = W(); if (!uid || !p) return null;
         if (!w.mbweDeaths || typeof w.mbweDeaths !== 'object') w.mbweDeaths = {};

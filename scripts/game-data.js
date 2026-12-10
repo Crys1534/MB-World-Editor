@@ -5,7 +5,7 @@
 //                64 fondo (backdrop) · 128 herramienta · 256 se puede atravesar
 //  · GAME_MOBS: los 22 mobs del juego con su vida, experiencia y si son agresivos
 //  · Reglas del juego, biomas, logros y límites que el juego revisa al cargar un mundo
-// Lo usa scripts/world-validator.js para revisar y reparar mundos (para que no se rompan en el juego).
+// Lo usa scripts/world-check.js para revisar y reparar mundos (para que no se rompan en el juego).
 // ==========================================================
 window.MB_GAME = {
     version: "1.31.2",

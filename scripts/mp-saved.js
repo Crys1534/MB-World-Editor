@@ -1,5 +1,5 @@
 // ==========================================================
-// 💾 SERVIDORES PERMANENTES: 9 LUGARES EN LÍNEA (va después de scripts/mp-mod.js)
+// 💾 SERVIDORES PERMANENTES: 9 LUGARES EN LÍNEA (va después de scripts/mp-extras.js)
 //
 //  · Hay 9 lugares ("slot1" … "slot9"). Cualquiera que tenga un servidor abierto lo puede volver permanente con la
 //    casilla 💾 (menú del servidor o menú de pausa > Servidor), mientras quede un lugar libre.

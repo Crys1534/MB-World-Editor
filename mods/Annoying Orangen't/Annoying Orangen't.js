@@ -30,7 +30,7 @@
         return isEgap(it) ? { food: 200, fx: [['regeneration', 20, 2], ['absorption', 120, 4], ['resistance', 300, 1], ['fireresistance', 300, 1]] }
             : { food: 200, fx: [['regeneration', 5, 2], ['absorption', 120, 1]] };
     }
-    // (la receta: solo con el mod puesto — scripts/play-craft.js se salta las recetas de mods apagados)
+    // (la receta: solo con el mod puesto — scripts/play-extras.js se salta las recetas de mods apagados)
     (function () {
         const R = window.MB_RECIPES; if (!Array.isArray(R) || R.some(function (r) { return r && r.mbweId === 'egap'; })) return;
         const i = []; for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) i.push({ x: x, y: y, ty: x === 1 && y === 1 ? 'ap' : 'gb' });

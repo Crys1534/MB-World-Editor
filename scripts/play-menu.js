@@ -60,7 +60,7 @@
             if (!p.online) r.appendChild(el('span', 'pm-last', ago(p.last)));
             else if (p.editing) r.appendChild(el('span', 'pm-last', '✏️ ' + tr('pm_editing', 'editor')));
             r.appendChild(bars(p.ping || 0, p.online));
-            // 🎒 el que lleva la partida puede ver y cambiar el inventario de los demás (scripts/mp-inv.js)
+            // 🎒 el que lleva la partida puede ver y cambiar el inventario de los demás (scripts/mp-extras.js)
             if (!p.me && p.uid && window.mbwMpInv && (p.npc ? npcV && P().npc.canEdit() : window.mbwMpInv.canUse())) r.appendChild(btn('🎒', 'pm-mini pm-inv', function () { window.mbwMpInv.open(p.uid, p.name); }));
             // ⭐ y sus marcadores (aunque no esté conectado)
             const MK = window.mbwPlay && window.mbwPlay.marks;

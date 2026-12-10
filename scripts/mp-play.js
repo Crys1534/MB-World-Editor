@@ -360,7 +360,7 @@
         sysSay('👑 ' + tr('mpplay_new_lead_me', 'You run the game now'));
     }
     M.becomeLeader = becomeLeader;
-    // 📡 volví después de perder la conexión (scripts/mp-mod.js): sigo como jugador y pido lo que cambió mientras no estaba
+    // 📡 volví después de perder la conexión (scripts/mp-extras.js): sigo como jugador y pido lo que cambió mientras no estaba
     M.afterReconnect = function () {
         if (!M.on) return;
         M.conn = g('miConexionAlHost'); M.lastAlive = Date.now();

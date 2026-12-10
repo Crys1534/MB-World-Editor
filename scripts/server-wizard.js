@@ -6,7 +6,7 @@
 //  Paso 2 · Vista previa del mundo a la izquierda y, a la derecha: cantidad de jugadores, Access (Público / Amigos / Privado)
 //           y el botón para iniciar. Ya iniciado, ahí mismo sale la lista de jugadores en línea para INVITARLOS.
 //  Ya no hay códigos de sala: se entra por la lista de servidores públicos, con una invitación (🔔) o pidiendo entrar
-//  (botón "Join" junto al nombre de alguien en la lista Online, scripts/join-requests.js). Por dentro la sala sigue teniendo
+//  (botón "Join" junto al nombre de alguien en la lista Online, scripts/mp-extras.js). Por dentro la sala sigue teniendo
 //  su ID (PeerJS lo necesita), pero nadie tiene que copiarlo ni escribirlo.
 // ==========================================================
 (function () {
@@ -286,7 +286,7 @@
             window.mpSelectedMapThumb = await smallThumb(it.kind === 'open' && it.active ? $('canvas') : (it.thumb || null));
             if (!(Number(window.multiplayerPlayerLimit) >= 2)) window.multiplayerPlayerLimit = 2;
             if (ACCESS.indexOf(window.multiplayerAccess) < 0) window.multiplayerAccess = 'public';
-            // 🔒 un servidor es para JUGAR: el mapa queda solo con Play y Test para siempre (se avisa antes) — scripts/server-map.js
+            // 🔒 un servidor es para JUGAR: el mapa queda solo con Play y Test para siempre (se avisa antes) — scripts/mp-extras.js
             const SM = window.mbwServerMap;
             if (SM && !SM.confirmLock()) return false;
             if (SM) SM.lock();
