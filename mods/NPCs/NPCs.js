@@ -601,8 +601,10 @@
     function npcTableNear(m) { return !!(m && npcNearest(m, 4, 3, function (t0, x, y) { return t0 === 'craft' && !npcZoned(x, y); })); }
     function npcPlaceBeside(m, R, id) {
         const bx = Math.floor(m.x), fy = Math.floor(-m.y + .5);
+        const m0 = npcMobOf(npcKeyOf(R)), act = m0 ? tmpOf(m0).act : null;   // (🌱 no encima de donde va a replantar)
         for (const dx of [1, -1, 2, -2]) {
             const x = bx + dx;
+            if (act && act.x != null && Math.abs(act.x - x) < 1) continue;
             if (fg(x, fy) === 'air' && solidAt(x, fy - 1) && !npcZoned(x, fy) && Math.abs(x + .5 - m.x) > .9) {
                 setBlock(x, fy, id); blockSnd(id, 'place', x, fy); npcTake(R, id, 1); npcAch(R, 1);
                 const mid = npcMobOf(npcKeyOf(R)); if (mid) tmpOf(mid).swing = 8;
