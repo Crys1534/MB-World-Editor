@@ -2142,7 +2142,11 @@ window.mbwSkinSourceState = function () { return { ok: skinSource.ok, dead: Obje
 
 function skinRemoteAllowed(id) { return window.skinRemoteEnabled !== false && /^[0-9]{1,12}$/.test(String(id)); }   // solo IDs numéricos: nada de rutas raras que vengan en un mundo
 
-// Si la esquina de arriba a la izquierda es un color sólido, ese color (la parte conectada con el borde) pasa a ser transparente.
+// Quita el fondo de la skin: el color de la esquina de arriba a la izquierda (y los que son CASI ese color: hay skins con
+// fondo 255,1,255 y partes en 255,0,255) pasa a ser transparente.
+//  · si el fondo es un color "de pantalla verde" (magenta, verde o cian puros) se quita en TODA la imagen, aunque quede encerrado
+//    (entre las piernas, entre el brazo y el cuerpo...): nadie pinta su skin con ese color
+//  · si es otro color (blanco, negro...) solo se quita lo que toca el borde de cada cuadro de 16 × 22 (así los ojos blancos se quedan)
 function skinKeyBackground(img) {
     const w = img.naturalWidth, h = img.naturalHeight;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -2151,12 +2155,19 @@ function skinKeyBackground(img) {
     const im = x.getImageData(0, 0, w, h), d = im.data;
     if (d[3] !== 255) return img;                                   // ya es transparente: se usa tal cual
     const kr = d[0], kg = d[1], kb = d[2];
-    const isKey = (i) => d[i + 3] === 255 && d[i] === kr && d[i + 1] === kg && d[i + 2] === kb;
+    const chroma = (kr > 200 && kg < 60 && kb > 200) || (kr < 60 && kg > 200 && kb < 60) || (kr < 60 && kg > 200 && kb > 200);
+    const TOL = chroma ? 24 : 6;
+    const isKey = (i) => d[i + 3] > 0 && Math.abs(d[i] - kr) <= TOL && Math.abs(d[i + 1] - kg) <= TOL && Math.abs(d[i + 2] - kb) <= TOL;
+    if (chroma) {
+        for (let i = 0; i < d.length; i += 4) if (isKey(i)) d[i + 3] = 0;
+        x.putImageData(im, 0, 0);
+        return c;
+    }
     const seen = new Uint8Array(w * h), stack = [];
     const push = (px, py) => { if (px < 0 || py < 0 || px >= w || py >= h) return; const k = py * w + px; if (seen[k] || !isKey(k * 4)) return; seen[k] = 1; stack.push(k); };
-    for (let px = 0; px < w; px++) { push(px, 0); push(px, h - 1); }
-    for (let py = 0; py < h; py++) { push(0, py); push(w - 1, py); }
-    for (let px = 0; px < w; px += 16) { for (let py = 0; py < h; py++) { push(px, py); push(px + 15, py); } }   // bordes de cada cuadro de 16 px de la tira
+    for (let px = 0; px < w; px++) for (let py = 0; py < h; py += 22) { push(px, py); push(px, py + 21); }   // bordes de cada cuadro de 16 × 22
+    for (let px = 0; px < w; px += 16) for (let py = 0; py < h; py++) { push(px, py); push(px + 15, py); }
+    for (let px = 0; px < w; px++) push(px, h - 1);
     while (stack.length) {
         const k = stack.pop(), px = k % w, py = (k / w) | 0;
         d[k * 4 + 3] = 0;

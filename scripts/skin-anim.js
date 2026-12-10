@@ -54,14 +54,15 @@
             try { g.drawImage(sh, i * 16, 0, 16, 22, i * 18 + 2, 2, 16, 22); } catch (e) { /* nada */ }
         }
     }
+    // Un solo botón: cada clic pasa a la siguiente animación (Todas → Quieto → Caminar → ... → Todas)
     function controls(ctl) {
         const box = document.createElement('div'); box.className = 'skan-btns';
-        ['all'].concat(ANIMS.map(function (q) { return q[0]; })).forEach(function (n) {
-            const b = document.createElement('button'); b.type = 'button'; b.className = 'skan-btn' + (ctl.anim === n ? ' on' : ''); b.dataset.anim = n;
-            b.textContent = tr(LABEL[n][0], LABEL[n][1]);
-            b.addEventListener('click', function (e) { e.stopPropagation(); ctl.set(n); box.querySelectorAll('.skan-btn').forEach(function (x) { x.classList.toggle('on', x === b); }); });
-            box.appendChild(b);
-        });
+        const names = ['all'].concat(ANIMS.map(function (q) { return q[0]; }));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'skan-btn skan-cycle on';
+        const paint = function () { b.dataset.anim = ctl.anim; b.textContent = '🎞 ' + tr(LABEL[ctl.anim] ? LABEL[ctl.anim][0] : 'skin_anim_all', LABEL[ctl.anim] ? LABEL[ctl.anim][1] : 'All').replace(/^▶\s*/, ''); b.title = tr('skin_anim_next', 'Next animation'); };
+        b.addEventListener('click', function (e) { e.stopPropagation(); const k = names.indexOf(ctl.anim); ctl.set(names[(k + 1) % names.length]); paint(); });
+        paint();
+        box.appendChild(b);
         return box;
     }
     window.mbwSkinAnim = { attach: attach, controls: controls, anims: ANIMS.map(function (q) { return { name: q[0], frames: q[1].slice(), ms: q[2] }; }), frameNow: frameNow };

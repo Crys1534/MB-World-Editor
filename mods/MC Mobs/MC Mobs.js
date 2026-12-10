@@ -345,7 +345,7 @@
         }
         if (k === 'cat' && !item && C.own === uid) { C.sit = C.sit ? 0 : 1; return; }
         if (k === 'ocelot' && (item === 'fi' || item === 'salmon')) {
-            if (C.trust) { hearts(m.x, m.y); return; }
+            if (C.trust) { if (Number(m.health) < KINDS.ocelot.hp) m.health = Math.min(KINDS.ocelot.hp, Number(m.health) + 2); hearts(m.x, m.y); return; }   // (🐟 si ya confía en ti, el pescado lo cura)
             if ((sneak || speed < .6) && Math.random() < 1 / 3) { C.trust = 1; hearts(m.x, m.y); } else smoke(m.x, m.y);
         }
     }

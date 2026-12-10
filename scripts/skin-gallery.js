@@ -671,6 +671,14 @@
         });
         renderPreview();
     }
+    // 🟫 el piso del probador: bloques de verdad del juego (pasto arriba, tierra abajo), de blocks.png
+    function paintGround(cv) {
+        const im = window.images && window.images.blocks, T = window.texturesMap || {};
+        if (!im || !im.complete || !im.naturalWidth) { setTimeout(function () { if (cv.isConnected) paintGround(cv); }, 400); return; }
+        const gr = T.dtg || { x: 16, y: 576 }, dt = T.dt || { x: 0, y: 576 };
+        const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+        for (let i = 0; i * 16 < cv.width; i++) { g.drawImage(im, gr.x, gr.y, 16, 16, i * 16, 0, 16, 16); g.drawImage(im, dt.x, dt.y, 16, 16, i * 16, 16, 16, 16); }
+    }
     // 🧍 El probador (a la izquierda): la skin elegida en grande, de pie en el pasto y animada + sus datos + las acciones
     function renderPreview() {
         const p = $('sg-preview');
@@ -678,7 +686,9 @@
         p.innerHTML = '';
         const it = st.sel;
         const stage = document.createElement('div'); stage.className = 'sg-pv-stage';
-        const ground = document.createElement('div'); ground.className = 'sg-pv-ground'; ground.setAttribute('aria-hidden', 'true');
+        const bg = document.createElement('div'); bg.className = 'sg-pv-bg'; bg.setAttribute('aria-hidden', 'true'); stage.appendChild(bg);   // (los árboles del fondo, borrosos)
+        const ground = document.createElement('canvas'); ground.className = 'sg-pv-ground'; ground.width = 16 * 12; ground.height = 16 * 2; ground.setAttribute('aria-hidden', 'true');
+        paintGround(ground);
         if (!it) {
             stage.classList.add('empty');
             const e = document.createElement('div'); e.className = 'sg-pv-empty'; e.textContent = tr('sg_pv_empty', 'Click a skin to see it here.'); stage.appendChild(e);
