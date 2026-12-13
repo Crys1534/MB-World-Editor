@@ -115,7 +115,6 @@
     // 👑 Crystal (los admins de scripts/mp-saved.js): comandos sin restricciones, como el anfitrión
     // 🏠 el anfitrión de la SALA (comandos sin límite). Ojo: la partida la puede llevar otro jugador (el que empezó a jugar): eso es mpHost()
     const roomHost = () => !!(S.mp && typeof isHost !== 'undefined' && isHost && (typeof window.mbwIsBoss !== 'function' || window.mbwIsBoss()));   // (👑 servidor permanente: solo su creador)
-    const ghostsSeen = () => !S.mp || roomHost() || isAdminMe() || (typeof isHost !== 'undefined' && !!isHost) || (typeof window.mbwIsBoss === 'function' && !!window.mbwIsBoss()) || !!(window.mbwMpPlay && window.mbwMpPlay.live);   // (👻 los que ven a los desconectados)
     const isAdminMe = () => { try { return !!(window.mbwSavedServers && window.mbwSavedServers.isAdmin && window.mbwSavedServers.isAdmin()); } catch (e) { return false; } };
     const isAdminUid = (u) => { try { return !!(window.mbwSavedServers && window.mbwSavedServers.isAdminUid && window.mbwSavedServers.isAdminUid(u)); } catch (e) { return false; } };
     const myUidNet = () => { try { return localStorage.getItem('mbw_uid') || ''; } catch (e) { return ''; } };
@@ -2842,6 +2841,10 @@
         const raw = c.split(/\s+/), tag = raw[at];
         if (!tag || tag[0] !== '@') return false;
         if (d[0] === 'tp' && raw.length === 2) return false;                 // (/tp @Ana solo: ir YO a donde está Ana)
+        if (d[0] === 'tp') {                                                // (… también con un nombre que tiene espacios, de alguien conectado o desconectado 👻)
+            const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase(), R = (window.mbwMpPlay && window.mbwMpPlay.remotes) || {}, G = W().mbweOffline || {};
+            if (Object.keys(R).some(function (k) { return String(R[k].name || '').toLowerCase() === full; }) || Object.keys(G).some(function (k) { return String((G[k] && G[k].n) || '').toLowerCase() === full; })) return false;
+        }
         const T = targets(tag);
         if (!T) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', tag.slice(1))); return true; }
         if (!boss && T.some(function (t) { return !t.me; })) { say('[INFO] ' + tr('play_cmd_others_host', 'Only the host can use commands on other players.')); return true; }
@@ -2932,11 +2935,11 @@
                 if (d[1] && d[1][0] === '@') {
                     const want = c.split(/\s+/)[1].slice(1).toLowerCase();
                     const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes : {};
-                    const k = Object.keys(R || {}).find(function (q) { return String(R[q].name || '').toLowerCase() === want; });
+                    const full0 = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase();
+                    const k = Object.keys(R || {}).find(function (q) { const n = String(R[q].name || '').toLowerCase(); return n === want || n === full0; });
                     if (!k) {
-                        // 👻 ir a donde se quedó un jugador desconectado (cualquiera que vea los fantasmas: el anfitrión, el dueño
-                        //    o un admin del servidor, y en un servidor permanente todos). Sirve el nombre completo, aunque tenga espacios.
-                        const G = ghostsSeen() ? (w.mbweOffline || {}) : {};
+                        // 👻 ir a donde se quedó un jugador desconectado. Sirve el nombre completo, aunque tenga espacios.
+                        const G = w.mbweOffline || {};                    // (cualquiera que pueda usar /tp: es solo ir a un lugar del mundo)
                         const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase();
                         const gk = Object.keys(G).find(function (q) { const n = String((G[q] && G[q].n) || '').toLowerCase(); return n && (n === want || n === full) && isFinite(Number(G[q].x)) && isFinite(Number(G[q].y)); });
                         if (!gk) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
@@ -5783,7 +5786,7 @@
     // comandos que siempre salen al abrir el chat (con la caja vacía)
     function playerTags() { const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes || {} : {}; return Object.keys(R).filter(function (k) { return R[k] && R[k].name; }).map(function (k) { return '@' + R[k].name; }); }
     // 👻 los jugadores desconectados (sus fantasmas) también salen en /tp @...
-    function ghostTags() { const G = ghostsSeen() ? (W().mbweOffline || {}) : {}, on = playerTags(); return Object.keys(G).map(function (k) { return G[k] && G[k].n ? '@' + G[k].n : null; }).filter(function (t) { return t && on.indexOf(t) < 0; }); }
+    function ghostTags() { const G = W().mbweOffline || {}, on = playerTags(); return Object.keys(G).map(function (k) { return G[k] && G[k].n ? '@' + G[k].n : null; }).filter(function (t) { return t && on.indexOf(t) < 0; }); }
     function quickCmds() {
         const l = ['/gamemode survival', '/gamemode creative', '/gamemode adventure', '/gamemode spectator', '/tp '];
         if (S.deathPos) l.unshift('/back');                                  // ↩ (después de morir)

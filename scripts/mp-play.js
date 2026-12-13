@@ -175,7 +175,8 @@
             }
             M.changes = new Map();
         }
-        send({ tipo: 'juego_salir', peerId: myPeer(), autor: myName(), ed: M.liveLeaving ? 1 : 0 });   // (ed: se fue a editar en vivo: sin fantasma)
+        const w0 = (typeof mbwom !== 'undefined' && mbwom.world) || {};
+        send({ tipo: 'juego_salir', peerId: myPeer(), autor: myName(), ed: M.liveLeaving ? 1 : 0, x: Number(w0.worldX), y: Number(w0.worldY), s: curScene() });   // (ed: se fue a editar en vivo: sin fantasma · x, y, s: dónde estaba JUSTO al irse)
         clearInterval(M.timer); clearInterval(M.alive); M.timer = 0; M.alive = 0;
         M.on = false; M.remotes = {}; M.mobT = new Map(); M.mobSig = new Map(); M.mobSent = new Set();
     };
@@ -315,12 +316,24 @@
     }
     // 👻 cuando un jugador se desconecta, su skin se queda quieta donde estaba (con su nombre y "desconectado"). Solo la ve el
     //    anfitrión / dueño del servidor. Se guarda en el mundo (mbweOffline) y se quita sola cuando ese jugador vuelve a entrar.
+    //    (también lo guardan los que ven los fantasmas —en un servidor permanente, todos— y el que lleva la partida se lo manda a
+    //     todos: así el /tp @nombre funciona para cualquiera, aunque haya entrado después)
+    const ghostKeeper = function () { return amHost() || M.role === 'host'; };
     function ghostSave(r) {
-        if (!amHost() || !r || !r.name || typeof mbwom === 'undefined' || !mbwom.world) return;
+        if (!(ghostKeeper() || M.live) || !r || !r.name || typeof mbwom === 'undefined' || !mbwom.world) return;
         if (!isFinite(Number(r.tx)) || !isFinite(Number(r.ty))) return;
         const w = mbwom.world; if (!w.mbweOffline || typeof w.mbweOffline !== 'object') w.mbweOffline = {};
-        w.mbweOffline[r.uid || ('n:' + r.name)] = { n: String(r.name).slice(0, 40), x: Number(r.tx), y: Number(r.ty), s: r.s || 1, sk: r.sk || null, fl: r.fl ? 1 : 0, ar: r.ar || null, t: Date.now() };
-        if (typeof worldDirty !== 'undefined') worldDirty = true;
+        const k = r.uid || ('n:' + r.name), g0 = { n: String(r.name).slice(0, 40), x: Number(r.tx), y: Number(r.ty), s: r.s || 1, sk: r.sk || null, fl: r.fl ? 1 : 0, ar: r.ar || null, t: Date.now() };
+        w.mbweOffline[k] = g0;
+        if (ghostKeeper()) { if (typeof worldDirty !== 'undefined') worldDirty = true; send({ tipo: 'juego_ghost', peerId: myPeer(), k: k, g: g0 }); }
+    }
+    function ghostNet(d) {                                                 // (los demás: el fantasma que guardó el que lleva la partida)
+        if (typeof mbwom === 'undefined' || !mbwom.world || !d || !d.k) return;
+        const w = mbwom.world; if (!w.mbweOffline || typeof w.mbweOffline !== 'object') w.mbweOffline = {};
+        const k = String(d.k).slice(0, 80);
+        if (d.del) { delete w.mbweOffline[k]; return; }
+        const g0 = d.g || {}; if (!g0.n || !isFinite(Number(g0.x)) || !isFinite(Number(g0.y))) return;
+        w.mbweOffline[k] = { n: String(g0.n).slice(0, 40), x: Number(g0.x), y: Number(g0.y), s: Number(g0.s) || 1, sk: g0.sk || null, fl: g0.fl ? 1 : 0, ar: Array.isArray(g0.ar) ? g0.ar.slice(0, 4) : null, t: Number(g0.t) || Date.now() };
     }
     function drawGhosts(c2, frank) {
         const w = mbwom.world, G = w && w.mbweOffline; if (!G || typeof G !== 'object' || !(amHost() || M.live)) return;
@@ -500,6 +513,9 @@
             const l = by[s];
             for (let i = 0; i < l.length; i += CHUNK) { try { conn.send({ tipo: 'juego_cambios', s: Number(s), c: l.slice(i, i + CHUNK), retransmitido: true }); } catch (e) { /* nada */ } }
         });
+        // 👻 y los fantasmas de los que se desconectaron (para que también les funcione el /tp @nombre)
+        const G = (typeof mbwom !== 'undefined' && mbwom.world && mbwom.world.mbweOffline) || {};
+        Object.keys(G).forEach(function (k) { if (G[k] && G[k].n) sendTo(peerId, { tipo: 'juego_ghost', k: k, g: G[k] }); });
     }
 
     // ------------------------------------------------------------------ lo que llega de la red
@@ -549,8 +565,10 @@
             if (d.nuevo === myPeer() && M.on) becomeLeader(tr('mpplay_lead_given', '{name} left the game: you run it now').replace('{name}', String(d.autor || 'Player')));
             return;
         }
+        if (t === 'juego_ghost') { if (d.peerId !== myPeer()) ghostNet(d); return; }   // 👻
         if (t === 'juego_salir') {
             const r = M.remotes[d.peerId];
+            if (r && isFinite(Number(d.x)) && isFinite(Number(d.y))) { r.tx = Number(d.x); r.ty = Number(d.y); if (d.s) r.s = Number(d.s) || r.s; }   // (📍 su lugar justo al irse)
             if (!d.ed) ghostSave(r);                                     // 👻 (anfitrión) su skin se queda donde estaba (no si se fue a editar en vivo)
             if (M.on && r) sysSay('← ' + tr('mpplay_left', '{name} left the game').replace('{name}', r.name || 'Player'));
             delete M.remotes[d.peerId]; if (typeof worldDirty !== 'undefined') worldDirty = true; return;
