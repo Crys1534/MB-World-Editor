@@ -427,7 +427,7 @@
             gm: Number(w.gamemode) || 0, it: (window.mbwPlay.net ? window.mbwPlay.net.heldId() : ''),
             uid: myUid(), p: M.role === 'host' ? 0 : (M.ping | 0), sel: w.selectedInventoryItem | 0,
             hp: Math.max(0, Math.round(Number(w.health) || 0)), fd: Math.max(0, Math.round(Number(w.food) || 0)), sk: mySkin(),
-            ar: armorOf(w), iv: (window.mbwPlay && window.mbwPlay.effect && window.mbwPlay.effect('invisibility')) ? 1 : 0, sw: (P && P.swimming) ? 1 : 0,
+            ar: armorOf(w), iv: (window.mbwPlay && window.mbwPlay.effect && window.mbwPlay.effect('invisibility')) ? 1 : 0, sw: P ? Math.round((P.swimming ? Math.max(.01, Number(P.swimT) || 1) : Number(P.swimT) || 0) * 100) / 100 : 0,
             mx: (window.mbwMMX && window.mbwMMX.netState) ? window.mbwMMX.netState() : undefined   // 🎮 (mod MegaMan X) soy X o Zero: qué cuadro
         });
     }
@@ -762,7 +762,7 @@
         r.gm = Number(d.gm) || 0; r.it = String(d.it || ''); r.uid = d.uid ? String(d.uid) : r.uid; r.ping = Number(d.p) || 0;
         r.hp = Number(d.hp); r.fd = Number(d.fd); r.sk = /^[0-9]{1,12}$/.test(String(d.sk || '')) ? String(d.sk) : '';
         r.ar = Array.isArray(d.ar) ? d.ar.slice(0, 4).map(function (q) { return Array.isArray(q) && typeof q[0] === 'string' ? [q[0].slice(0, 40), q[1] == null ? null : String(q[1]).slice(0, 40)] : null; }) : null;
-        r.iv = !!d.iv; r.sw = !!d.sw; r.mx = (d.mx && typeof d.mx === 'object') ? d.mx : null;
+        r.iv = !!d.iv; r.sw = Math.max(0, Math.min(1, Number(d.sw) || 0)); r.mx = (d.mx && typeof d.mx === 'object') ? d.mx : null;
         if (r.sel !== (d.sel | 0)) { r.selT = now; r.sel = d.sel | 0; }                  // (cambió de casilla: se muestra arriba de él un ratito)
         if (M.role === 'host' && r.uid && mbwom.world && mbwom.world.mbwePlayers && mbwom.world.mbwePlayers[r.uid]) {   // (dónde está, al momento)
             const rec = mbwom.world.mbwePlayers[r.uid];
@@ -800,7 +800,8 @@
             c2.save();
             if (r.mx && !r.iv && window.mbwMMX && window.mbwMMX.drawRemote && window.mbwMMX.drawRemote(c2, r.mx, r.h)) { /* 🎮 X o Zero */ }
             else {
-            if (r.sw && window.mbwPlay && window.mbwPlay.swimPose) window.mbwPlay.swimPose(c2, r.fl, ph);   // 🏊 nadando (mod Let's Swimm)
+            r.swD = (Number(r.swD) || 0) + ((Number(r.sw) || 0) - (Number(r.swD) || 0)) * .25;   // (el giro, suavecito)
+            if (r.swD > .02 && window.mbwPlay && window.mbwPlay.swimPose) window.mbwPlay.swimPose(c2, r.fl, ph, r.swD);   // 🏊 nadando (mod Let's Swimm)
             else if (r.fl) c2.scale(-1, 1);
             if (r.h) c2.globalAlpha = 0.85;
             const sk = r.sk && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(r.sk) : null, sheet = sk || frank;   // (su skin, si eligió una)

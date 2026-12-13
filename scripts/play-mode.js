@@ -34,6 +34,7 @@
     const MI = {};                                    // 🧩 (mods/) lo que exportan los mods: MI.nombre
     // 🎮 (mods/MegaMan X) jugar como X o Zero: estas llamadas no hacen nada si el mod no está cargado
     const mmx = (n, d) => function () { return typeof MI[n] === 'function' ? MI[n].apply(this, arguments) : d; };
+    const swimFrame = mmx('swimFrame', null);
     const mmxActive = mmx('mmxActive', false), mmxKey = mmx('mmxKey', false), mmxStep = mmx('mmxStep', null), mmxDrawPlayer = mmx('mmxDrawPlayer', false),
         mmxDrawFx = mmx('mmxDrawFx', null), mmxTick = mmx('mmxTick', null), isMMX = mmx('isMMX', false), mmxMobHook = mmx('mmxMobHook', null), mmxDrawMobs = mmx('mmxDrawMobs', null);
     function modKey(e) { const L = MI.keyHandlers || []; for (let i = 0; i < L.length; i++) { try { if (L[i](e)) return true; } catch (er) { /* nada */ } } return false; }   // 🧩 (los mods ponen aquí sus teclas)
@@ -114,6 +115,7 @@
     // 👑 Crystal (los admins de scripts/mp-saved.js): comandos sin restricciones, como el anfitrión
     // 🏠 el anfitrión de la SALA (comandos sin límite). Ojo: la partida la puede llevar otro jugador (el que empezó a jugar): eso es mpHost()
     const roomHost = () => !!(S.mp && typeof isHost !== 'undefined' && isHost && (typeof window.mbwIsBoss !== 'function' || window.mbwIsBoss()));   // (👑 servidor permanente: solo su creador)
+    const ghostsSeen = () => !S.mp || roomHost() || isAdminMe() || (typeof isHost !== 'undefined' && !!isHost) || (typeof window.mbwIsBoss === 'function' && !!window.mbwIsBoss()) || !!(window.mbwMpPlay && window.mbwMpPlay.live);   // (👻 los que ven a los desconectados)
     const isAdminMe = () => { try { return !!(window.mbwSavedServers && window.mbwSavedServers.isAdmin && window.mbwSavedServers.isAdmin()); } catch (e) { return false; } };
     const isAdminUid = (u) => { try { return !!(window.mbwSavedServers && window.mbwSavedServers.isAdminUid && window.mbwSavedServers.isAdminUid(u)); } catch (e) { return false; } };
     const myUidNet = () => { try { return localStorage.getItem('mbw_uid') || ''; } catch (e) { return ''; } };
@@ -798,7 +800,7 @@
             else if (bd(fg(bx, by - 1), 'walkThroughBlockHit') != null) w.worldY += .5;
         } else P.suffocate = 0;
         swimCheck(w, P, bx, by);
-        const dS = S.swimming ? .6 : 0;                            // (encantamiento Depth Strider: no incluido; 🏊 Let's Swimm nada más rápido)
+        const dS = S.swimming ? .6 : 0;                               // (encantamiento Depth Strider: no incluido; 🏊 Let's Swimm nada más rápido, y ⚡ más con doble toque)
         [1, 2].forEach(function (o) {                             // corriente del agua
             const k = key(bx, by + o);
             if (mbwom.water && mbwom.water[k] && !w.fly) {
@@ -881,14 +883,14 @@
             if (key2('right')) {
                 if (P.rightable) {
                     P.xScale = -1;
-                    w.xSpeed -= sneakOrUse() ? migAcc(.5, .7) : P.rightSprinting !== 0 ? migAcc(spr, .7) : migAcc(sp, .7);
+                    w.xSpeed -= sneakOrUse() ? migAcc(.5, .7) : (P.rightSprinting !== 0 || S.swimFast) ? migAcc(spr, .7) : migAcc(sp, .7);
                     P.keysX = true;
                 }
             } else P.rightSprinting = 0;
             if (key2('left')) {
                 if (P.leftable) {
                     P.xScale = 1;
-                    w.xSpeed += sneakOrUse() ? migAcc(.5, .7) : P.leftSprinting !== 0 ? migAcc(spr, .7) : migAcc(sp, .7);
+                    w.xSpeed += sneakOrUse() ? migAcc(.5, .7) : (P.leftSprinting !== 0 || S.swimFast) ? migAcc(spr, .7) : migAcc(sp, .7);
                     P.keysX = true;
                 }
             } else P.leftSprinting = 0;
@@ -2931,9 +2933,11 @@
                     const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes : {};
                     const k = Object.keys(R || {}).find(function (q) { return String(R[q].name || '').toLowerCase() === want; });
                     if (!k) {
-                        // 👻 (solo el anfitrión, que es el que ve los fantasmas) ir a donde se quedó un jugador desconectado
-                        const G = (!S.mp || roomHost() || isAdminMe()) ? (w.mbweOffline || {}) : {};
-                        const gk = Object.keys(G).find(function (q) { return G[q] && String(G[q].n || '').toLowerCase() === want && isFinite(Number(G[q].x)) && isFinite(Number(G[q].y)); });
+                        // 👻 ir a donde se quedó un jugador desconectado (cualquiera que vea los fantasmas: el anfitrión, el dueño
+                        //    o un admin del servidor, y en un servidor permanente todos). Sirve el nombre completo, aunque tenga espacios.
+                        const G = ghostsSeen() ? (w.mbweOffline || {}) : {};
+                        const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase();
+                        const gk = Object.keys(G).find(function (q) { const n = String((G[q] && G[q].n) || '').toLowerCase(); return n && (n === want || n === full) && isFinite(Number(G[q].x)) && isFinite(Number(G[q].y)); });
                         if (!gk) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
                         const gh = G[gk], gs = Number(gh.s) || 1;
                         if (gs !== (mbwom.currentScene || 1) && !changeDim(gs, 'cmd')) { say('[INFO] ' + tr('mpplay_tp_dim', '{name} is in another dimension.').replace('{name}', gh.n)); return; }
@@ -5731,7 +5735,7 @@
             case 'summon': return i === 1 ? mobs() : (i === 3 || i === 4) ? ['~'] : null;
             case 'tp': {
                 if (i === 2 && (prev[1] === 'dimension' || prev[1] === 'dim')) return ['overworld', 'nether', 'end'];
-                if (i === 1) return ['~', 'dimension'].concat(playerTags());
+                if (i === 1) return ['~', 'dimension'].concat(playerTags(), ghostTags());
                 return ['~'];
             }
             case 'spectate': case 'kick': case 'ban': case 'mute': case 'unmute': return i === 1 ? playerTags() : null;
@@ -5767,6 +5771,8 @@
     }
     // comandos que siempre salen al abrir el chat (con la caja vacía)
     function playerTags() { const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes || {} : {}; return Object.keys(R).filter(function (k) { return R[k] && R[k].name; }).map(function (k) { return '@' + R[k].name; }); }
+    // 👻 los jugadores desconectados (sus fantasmas) también salen en /tp @...
+    function ghostTags() { const G = ghostsSeen() ? (W().mbweOffline || {}) : {}, on = playerTags(); return Object.keys(G).map(function (k) { return G[k] && G[k].n ? '@' + G[k].n : null; }).filter(function (t) { return t && on.indexOf(t) < 0; }); }
     function quickCmds() {
         const l = ['/gamemode survival', '/gamemode creative', '/gamemode adventure', '/gamemode spectator', '/tp '];
         if (S.deathPos) l.unshift('/back');                                  // ↩ (después de morir)
@@ -6490,6 +6496,7 @@
         const climbing = bd(fg(Math.floor(ax), Math.floor(-Number(w.worldY)) + 1), 'climbable') == 1;
         const inAir = (P.wasFalling || Math.abs(Number(w.ySpeed) || 0) > 0.01) && !w.fly && !P.inWater && !climbing && w.gamemode != 3;
         let a = 'idle';
+        if (!(P.hurt > 0) && !((S.swing || 0) > 0 || S.mine)) { const sf = swimFrame(); if (sf) return sf; }   // 🏊 nadando: salto ↔ caminar
         if (P.hurt > 0) a = 'hurt';
         else if ((S.swing || 0) > 0 || S.mine) a = 'mine';
         else if (inAir) a = 'jump';                                        // en el aire: solo el salto (nunca caminar)
@@ -6559,11 +6566,14 @@
     }
     window.mbwPlay.drawHeld = drawHeld;
     // 🏊 (mod Let's Swimm) el dibujo acostado boca abajo: la cabeza hacia donde nada, a la altura del cuerpo (también los demás jugadores)
-    function swimPose(c2, right, ph) {
-        c2.translate(0, -tileSize * .85);
+    //    t: 0 = de pie … 1 = acostado (el paso de uno a otro se ve girando poco a poco)
+    function swimPose(c2, right, ph, t) {
+        t = t == null ? 1 : Math.max(0, Math.min(1, Number(t) || 0));
+        const e = t * t * (3 - 2 * t);
+        c2.translate(0, -tileSize * .85 * e);
         if (right) c2.scale(-1, 1);
-        c2.rotate(-Math.PI / 2);
-        c2.translate(0, ph / 2);
+        c2.rotate(-Math.PI / 2 * e);
+        c2.translate(0, ph / 2 * e);
     }
     window.mbwPlay.swimPose = swimPose;
     // ✂ cada cuadro de la tira (16×22) se recorta a un lienzo propio y se dibuja desde ahí: así, al agrandarlo, el navegador
@@ -6596,7 +6606,7 @@
         c2.imageSmoothingEnabled = false;
         c2.translate(Math.round(sx), Math.round(sy));
         if (S.sleep) { c2.translate(ph / 2, -pw / 2 + tileSize * .12); c2.rotate(-Math.PI / 2); }   // 🛏 acostado (la cabeza hacia la cabecera)
-        else if (S.swimming) swimPose(c2, S.p && S.p.xScale < 0, ph);                // 🏊 nadando: acostado boca abajo, la cabeza hacia donde va
+        else if (S.swimming || S.swimT > 0) swimPose(c2, S.p && S.p.xScale < 0, ph, S.swimT == null ? 1 : S.swimT);   // 🏊 nadando: acostado boca abajo, la cabeza hacia donde va
         else if (S.p && S.p.xScale < 0) c2.scale(-1, 1);
         if (S.p && S.p.hurt > 0) c2.globalAlpha = 0.85;
         const sk = skinSheet(S.skin), sheet = sk || frank;
