@@ -50,6 +50,7 @@
         const lim = inRoom() ? Math.max(on.length, Math.min(MAX, Number(window.multiplayerPlayerLimit) || MAX)) : Math.max(1, on.length);   // (🤖 con NPCs puede haber más)
         const head = el('div', 'pm-pl-head', tr('pm_players', 'Players') + ' · ' + on.length + '/' + lim + ' ' + tr('pm_online_now', 'online') + (withLast && off.length ? ' · ' + list.length + ' ' + tr('pm_total', 'total') : ''));
         box.appendChild(head);
+        if (window.mbwSrvStat && P() && P().state && P().state.playing) box.appendChild(window.mbwSrvStat.row());   // 🩺 estado del servidor
         on.concat(withLast ? off : []).forEach(function (p) {
             const r = el('div', 'pm-pl-row' + (p.online ? '' : ' off'));
             const dot = el('span', 'pm-dot'); r.appendChild(dot);

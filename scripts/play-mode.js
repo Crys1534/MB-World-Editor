@@ -2890,6 +2890,7 @@
         const d = c.toLowerCase().split(/\s+/).filter(Boolean);
         if (!d.length) return;
         if (d[0] === 'cls') { cmdLog.length = 0; chat.dirty = true; return; }
+        if (d[0] === 'tps') { if (window.mbwSrvStat) window.mbwSrvStat.open(); return; }   // 🩺 Estado del servidor
         // 🛡 /kick /ban /unban /banlist /mute /unmute: solo el anfitrión del servidor (scripts/mp-extras.js); no dependen de "Commands" del mundo
         if (window.MP_MOD_CMDS && window.MP_MOD_CMDS.indexOf(d[0]) >= 0 && typeof window.mpModCommand === 'function') { say('[INFO] ' + window.mpModCommand(d[0], c.split(/\s+/).slice(1).join(' '))); return; }
         // ↩ /back: todos lo pueden usar siempre (aunque no tengan permiso para comandos): volver a donde moriste
@@ -3098,7 +3099,7 @@
             case 'weather': { const v = d[1] === 'set' ? d[2] : d[1]; const n = (v === 'clear' || v === '0') ? 0 : (v === 'rain' || v === '1') ? 1 : (v === 'thunder' || v === '2') ? 2 : -1; if (n < 0) { say('[INFO] weather <get|set <clear|rain|thunder>>'); return; } w.raining = n; if (typeof setWeatherEffect === 'function') { try { setWeatherEffect(['clear', 'rain', 'thunder'][n]); } catch (e) { /* nada */ } } info('Weather set to ' + ['clear', 'rain', 'thunder'][n] + '.'); return; }
             case 'difficulty': { if (['peaceful', 'easy', 'normal', 'hard'].indexOf(d[1]) < 0) { say('[INFO] difficulty peaceful|easy|normal|hard'); return; } w.difficulty = d[1]; info('Difficulty set to ' + d[1] + '.'); return; }
             case 'xp': { let v = d[1] === 'add' ? d[2] : d[1]; if (v == null) { say('[INFO] xp [add] value[L]'); return; } v = /l$/.test(v) ? 100 * parseFloat(v) : parseFloat(v); if (isNaN(v)) { say('[INFO] xp [add] value[L]'); return; } w.experience = Math.max(0, Math.min(1e6, Math.floor((d[1] === 'add' ? (w.experience || 0) : 0) + v))); info('experience set to ' + w.experience + '.'); return; }
-            case 'help': say('[INFO] tp give clear setblock fill clone summon kill heal gamemode gamerule home explode say time weather difficulty xp back'); if (S.mp && boss) say('[INFO] ' + tr('play_cmd_others_help', 'On other players: /tp @name x y · /tp @name @me · /tp @a @me · /heal @name · /kill @name · /gamemode creative @name · /give @name item · /clear @name')); return;
+            case 'help': say('[INFO] tp give clear setblock fill clone summon kill heal gamemode gamerule home explode say time weather difficulty xp back tps'); if (S.mp && boss) say('[INFO] ' + tr('play_cmd_others_help', 'On other players: /tp @name x y · /tp @name @me · /tp @a @me · /heal @name · /kill @name · /gamemode creative @name · /give @name item · /clear @name')); return;
             default: say('[INFO] Command not recognised: ' + d[0]);
         }
     }
@@ -5035,13 +5036,22 @@
     //    Player al centro (antes lo alcanzaba poco a poco y se veía desfasada al caminar).
     //    Con la pestaña escondida (otra ventana encima, celular bloqueado) el navegador deja de dar cuadros: entonces un reloj
     //    aparte (Web Worker) sigue empujando el juego, para que el mundo no se congele para los demás jugadores.
+    // 🩺 lo que mide el Estado del servidor (scripts/play-extras.js): pasos hechos y cuánto tardaron (se reinicia cada segundo)
+    const PERF = { n: 0, ms: 0, max: 0 };
+    window.mbwPlay.perf = PERF;
     function runSteps(now, draw) {
         if (!S.last) S.last = now;
         S.acc += Math.min(1000, now - S.last); S.last = now;
         if (S.paused && !S.mp) { S.acc = 0; if (draw) { if (typeof worldDirty !== 'undefined') worldDirty = true; hud.update(); } return 0; }   // ⏸ (solo: el mundo se detiene)
         let n = 0;
         const max = draw ? 6 : 60;
-        while (S.acc >= 1000 / FPS && n < max) { try { step(); } catch (e) { console.error('play step', e); } S.acc -= 1000 / FPS; n++; }
+        const PF = PERF;
+        while (S.acc >= 1000 / FPS && n < max) {
+            const t0 = performance.now();
+            try { step(); } catch (e) { console.error('play step', e); }
+            const dt = performance.now() - t0; PF.ms += dt; PF.n++; if (dt > PF.max) PF.max = dt;   // 🩺 (Estado del servidor: cuánto tarda cada paso)
+            S.acc -= 1000 / FPS; n++;
+        }
         if (n >= max) S.acc = 0;
         return n;
     }
@@ -5451,6 +5461,7 @@
                 const n = document.createElement('span'); n.className = 'ph-pt-name'; n.textContent = p.name + (p.host ? ' 👑' : ''); r.appendChild(n);
                 box.appendChild(r);
             });
+            if (window.mbwSrvStat && window.mbwSrvStat.paint) window.mbwSrvStat.paint();   // (🩺 el foquito del estado del servidor)
         }
     };
     window.mbwPlay.ptab = ptab;
@@ -5717,7 +5728,7 @@
         kill: ['', 'Die'], heal: ['', 'Full health and hunger'], gamemode: ['survival|creative|adventure|spectator', 'Change game mode'],
         gamerule: ['rule true|false', 'Change a game rule'], home: ['[set]', 'Go to (or set) the spawn point'], explode: ['size [~]x [~]y', 'Explosion'],
         say: ['message', 'Write in the chat'], time: ['get|set <t|day|night>', 'Time of day'], weather: ['get|set <clear|rain|thunder>', 'Weather'],
-        difficulty: ['peaceful|easy|normal|hard', 'Difficulty'], xp: ['[add] value[L]', 'Experience (L = levels)'], help: ['', 'List of commands'], cls: ['', 'Clear the chat'], back: ['', 'Go back to where you died'],
+        difficulty: ['peaceful|easy|normal|hard', 'Difficulty'], xp: ['[add] value[L]', 'Experience (L = levels)'], help: ['', 'List of commands'], cls: ['', 'Clear the chat'], tps: ['', 'Server status (lag)'], back: ['', 'Go back to where you died'],
         kick: ['@player', 'Kick a player (host)'], ban: ['@player', 'Ban a player from this world (host)'], unban: ['player', 'Let a banned player join again (host)'],
         banlist: ['', 'Who is banned (host)'], mute: ['@player', 'Mute a player in the chat (host)'], unmute: ['@player', 'Unmute a player (host)']
     };

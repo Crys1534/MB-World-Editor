@@ -738,8 +738,8 @@
     function npcList() {
         const R = npcRoster(), out = [], seen = {}, now = Date.now();
         for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (!isNpc(m) || m.dead > 0) continue; const E = R[m.mbweNPC.id] || m.mbweNPC; if (!E.n || seen[m.mbweNPC.id]) continue; seen[m.mbweNPC.id] = 1; npcLast[m.mbweNPC.id] = { n: E.n, t: now }; out.push({ key: m.mbweNPC.id, mob: id, name: E.n, hp: m.health, fd: E.fd }); }
-        for (const k in R) { const E = R[k]; if (!seen[k] && E && E.dead && E.on && E.n) { seen[k] = 1; out.push({ key: k, mob: null, name: E.n, hp: 0, fd: E.fd, dead: true }); } }
         const cap = Math.max(0, Number(npcCfg().n) || 0);                // (nunca más de los que hay configurados: los que se fueron de verdad no se quedan)
+        for (const k in R) { const E = R[k]; if (!seen[k] && E && E.dead && E.on && E.n && out.length < cap) { seen[k] = 1; out.push({ key: k, mob: null, name: E.n, hp: 0, fd: E.fd, dead: true }); } }
         for (const k in npcLast) { const L = npcLast[k]; if (seen[k]) continue; if (now - L.t < 25000 && out.length < cap) out.push({ key: k, mob: null, name: L.n, hp: 0, dead: true }); else delete npcLast[k]; }
         return out;
     }

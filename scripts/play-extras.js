@@ -610,3 +610,173 @@ window.processLocalCommand = function(text) {
         }
     };
 })();
+
+// ====================================================================================================
+// ▼▼▼ 🩺 ESTADO DEL SERVIDOR (/tps · el foquito de la lista de jugadores · Pausa > Jugadores)
+//  El servidor corre en el navegador del anfitrión: el navegador no deja ver el % real del CPU, así que se mide lo que
+//  importa para el lag: cuántos pasos por segundo da el juego (TPS, lo normal 50) y cuánto tarda cada paso
+//  ("uso del juego": 20 ms por paso = 100 %). El anfitrión lo mide y se lo manda a todos cada 2 segundos.
+// ====================================================================================================
+(function () {
+    'use strict';
+    const tr = (k, fb) => (typeof window.tmsg === 'function' ? window.tmsg(k, fb) : fb);
+    const P = () => window.mbwPlay, S = () => (window.mbwPlay && window.mbwPlay.state) || null, M = () => window.mbwMpPlay;
+    const HIST = 60;
+    const ST = window.mbwSrvStat = { cur: null, hist: [], at: 0, redSince: 0, warnAt: 0, sentAt: 0 };
+    let last = performance.now(), spikes = [], longObs = false;
+    try {                                                                  // (los tirones: el navegador trabado 150 ms o más)
+        new PerformanceObserver(function (list) { list.getEntries().forEach(function (e) { if (e.duration >= 150) spikes.push(Date.now()); }); }).observe({ type: 'longtask', buffered: false });
+        longObs = true;
+    } catch (e) { /* (este navegador no lo tiene: se usa el paso más lento) */ }
+    const isMp = () => { const s = S(); return !!(s && s.mp); };
+    const amHost = () => !isMp() || !!(M() && M().role === 'host');
+    const myName = () => localStorage.getItem('mbw_username') || 'Player';
+    function players() { try { return M() && M().playerList ? M().playerList().filter(function (p) { return p.online; }) : []; } catch (e) { return []; } }
+    function hostName() { if (!isMp()) return myName(); const h = players().find(function (p) { return p.host; }); return h ? String(h.name || '?') : '?'; }
+    function level(c) {
+        if (!c) return 'none';
+        if (c.tps >= 45 && c.use < 80) return 'ok';
+        if (c.tps >= 30 && c.use < 100) return 'slow';
+        return 'lag';
+    }
+    const DOT = { ok: '🟢', slow: '🟡', lag: '🔴', none: '⚪' };
+    function levelText(l) { return l === 'ok' ? tr('srv_ok', 'Running well') : l === 'slow' ? tr('srv_slow', 'A bit slow') : l === 'lag' ? tr('srv_lag', 'Lagging') : tr('srv_none', 'No data yet'); }
+    function cause(c) {                                                    // (la causa más probable del lag)
+        if (!c) return '';
+        if (c.mobs > 150) return tr('srv_cause_mobs', 'There are {n} mobs loaded.').replace('{n}', c.mobs);
+        if (c.parts > 300) return tr('srv_cause_parts', 'There are a lot of particles ({n}): explosions, fire or water.').replace('{n}', c.parts);
+        if (c.npcs > 6) return tr('srv_cause_npcs', 'There are {n} NPCs playing.').replace('{n}', c.npcs);
+        if (c.drops > 200) return tr('srv_cause_drops', 'There are {n} items on the ground.').replace('{n}', c.drops);
+        if (c.sp > 5) return tr('srv_cause_spikes', "The host's computer froze {n} times in the last minute (other tabs or programs open?).").replace('{n}', c.sp);
+        return tr('srv_cause_pc', "The host's computer is slow: closing other tabs or programs can help.");
+    }
+    function pushHist(c) { ST.hist.push({ tps: c.tps, use: c.use, t: Date.now() }); while (ST.hist.length > HIST) ST.hist.shift(); }
+    function sample() {
+        const s = S(), pp = P();
+        if (!s || !s.playing || !pp || !pp.perf) { last = performance.now(); ST.hist.length = 0; ST.cur = null; return; }
+        const PF = pp.perf, now = performance.now(), el = Math.max(1, now - last); last = now;
+        if (s.paused && !s.mp) { PF.n = PF.ms = PF.max = 0; return; }   // (⏸ jugando solo, el juego en pausa no cuenta)
+        const tps = Math.min(50, PF.n * 1000 / el), mspt = PF.n ? PF.ms / PF.n : 0, peak = PF.max;
+        PF.n = 0; PF.ms = 0; PF.max = 0;
+        if (!longObs && peak > 150) spikes.push(Date.now());
+        const cut = Date.now() - 60000; spikes = spikes.filter(function (t) { return t > cut; });
+        if (amHost()) {
+            let npcs = 0; try { const N = pp.npc; if (N && N.on && N.on()) npcs = N.list().filter(function (q) { return q.mob; }).length; } catch (e) { /* nada */ }
+            const c = {
+                tps: Math.round(tps * 10) / 10, use: Math.round(mspt / 20 * 100), ms: Math.round(mspt * 10) / 10, peak: Math.round(peak), sp: spikes.length,
+                mobs: (typeof mbwom !== 'undefined' && mbwom.mobs) ? Object.keys(mbwom.mobs).length : 0, npcs: npcs,
+                parts: (s.parts || []).length, drops: (s.drops || []).length, pl: isMp() ? players().length : 1,
+                mem: (performance.memory && performance.memory.usedJSHeapSize) ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+                cores: navigator.hardwareConcurrency || null, host: hostName()
+            };
+            ST.cur = c; ST.at = Date.now(); pushHist(c);
+            if (isMp() && Date.now() - ST.sentAt >= 2000 && typeof window.enviarMensajeEnRed === 'function') { ST.sentAt = Date.now(); window.enviarMensajeEnRed(Object.assign({ tipo: 'juego_srvstat' }, c)); }
+            warn(c);
+        } else if (Date.now() - ST.at > 7000) ST.cur = null;             // (el anfitrión dejó de mandar: sin datos)
+        paint();
+    }
+    // ⚠ (solo el anfitrión) si lleva más de 10 segundos con lag, un aviso con la causa (máximo 1 por minuto)
+    function warn(c) {
+        if (level(c) !== 'lag') { ST.redSince = 0; return; }
+        const now = Date.now(); if (!ST.redSince) ST.redSince = now;
+        if (now - ST.redSince < 10000 || now - ST.warnAt < 60000) return;
+        ST.warnAt = now;
+        const t = '⚠ ' + (isMp() ? tr('srv_warn', 'The server is lagging: {cause}') : tr('srv_warn_solo', 'Your game is lagging: {cause}')).replace('{cause}', cause(c)) + ' (/tps)';
+        try { if (window.mbwPlayK && window.mbwPlayK.say) window.mbwPlayK.say('[INFO] ' + t); } catch (e) { /* nada */ }
+        if (isMp() && typeof window.mpToast === 'function') window.mpToast('🩺 ' + tr('srv_title', 'Server status'), t);
+    }
+    ST.recv = function (d) {                                               // (los demás: lo que manda el anfitrión)
+        const c = { tps: Number(d.tps) || 0, use: Number(d.use) || 0, ms: Number(d.ms) || 0, peak: Number(d.peak) || 0, sp: Number(d.sp) || 0, mobs: Number(d.mobs) || 0, npcs: Number(d.npcs) || 0,
+            parts: Number(d.parts) || 0, drops: Number(d.drops) || 0, pl: Number(d.pl) || 0, mem: d.mem == null ? null : Number(d.mem), cores: d.cores == null ? null : Number(d.cores), host: String(d.host || d.autor || '?').slice(0, 40) };
+        ST.cur = c; ST.at = Date.now(); pushHist(c); paint();
+    };
+    ST.level = function () { return level(ST.cur); };
+    ST.paint = function () { paint(); };
+    function summary(c) { return c ? Math.round(c.tps) + ' TPS · ' + c.use + ' %' : '—'; }
+    // 💡 el foquito arriba de la lista de jugadores (a la derecha, en partidas)
+    function paint() {
+        const head = document.querySelector('#mbw-play-hud .ph-ptab .ph-pt-head');
+        if (head) {
+            let b = head.querySelector('.ph-pt-srv');
+            if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'ph-pt-srv'; b.onclick = function (e) { e.stopPropagation(); ST.open(); }; head.appendChild(b); }
+            const l = level(ST.cur);
+            b.textContent = DOT[l] + ' ' + summary(ST.cur);
+            b.title = tr('srv_title', 'Server status') + ': ' + levelText(l);
+            b.dataset.l = l;
+        }
+        if (document.getElementById('srv-ov')) render();
+    }
+    // 🪟 la ventanita
+    ST.open = function () {
+        let o = document.getElementById('srv-ov'); if (o) o.remove();
+        o = document.createElement('div'); o.id = 'srv-ov'; o.className = 'mk-of-overlay srv-ov';
+        ['pointerdown', 'keydown', 'keyup', 'wheel'].forEach(function (n) { o.addEventListener(n, function (e) { e.stopPropagation(); if (n === 'keydown' && e.key === 'Escape') o.remove(); }); });
+        o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+        const box = document.createElement('div'); box.className = 'mk-of-box srv-box'; o.appendChild(box);
+        document.body.appendChild(o);
+        render();
+        return true;
+    };
+    function render() {
+        const o = document.getElementById('srv-ov'); if (!o) return;
+        const box = o.querySelector('.srv-box'), c = ST.cur, l = level(c), mp = isMp();
+        box.textContent = '';
+        const h = document.createElement('div'); h.className = 'mk-of-title'; h.textContent = '🩺 ' + (mp ? tr('srv_title', 'Server status') : tr('srv_title_solo', 'Your game'));
+        const x0 = document.createElement('button'); x0.type = 'button'; x0.className = 'mk-of-x'; x0.textContent = '✕'; x0.onclick = function () { o.remove(); };
+        h.appendChild(x0); box.appendChild(h);
+        const big = document.createElement('div'); big.className = 'srv-big srv-' + l;
+        big.textContent = DOT[l] + ' ' + levelText(l); box.appendChild(big);
+        if (mp) { const hn = document.createElement('div'); hn.className = 'srv-host'; hn.textContent = '👑 ' + tr('srv_host', 'Running on the computer of: {name}').replace('{name}', c ? c.host : hostName()); box.appendChild(hn); }
+        if (c && l !== 'ok') { const ca = document.createElement('div'); ca.className = 'srv-cause'; ca.textContent = tr('srv_cause', 'Possible cause:') + ' ' + cause(c); box.appendChild(ca); }
+        const g = document.createElement('div'); g.className = 'srv-grid';
+        const tile = function (label, val, bad, tip) { const t = document.createElement('div'); t.className = 'srv-tile' + (bad ? ' bad' : ''); if (tip) t.title = tip; const v = document.createElement('b'); v.textContent = val; const k = document.createElement('span'); k.textContent = label; t.appendChild(v); t.appendChild(k); g.appendChild(t); };
+        const M0 = M(), myPing = mp && M0 && M0.role !== 'host' ? (M0.ping | 0) : null;
+        tile(tr('srv_use', 'Game load (like CPU)'), c ? c.use + ' %' : '—', c && c.use >= 100, tr('srv_use_tip', 'How much of the 20 ms of each step is used. Over 100 % the game slows down.'));
+        tile(tr('srv_tps', 'Steps per second (TPS)'), c ? Math.round(c.tps) + ' / 50' : '—', c && c.tps < 45);
+        tile(tr('srv_ms', 'Time per step'), c ? c.ms + ' ms' : '—', c && c.ms > 20);
+        tile(tr('srv_spikes', 'Freezes (last minute)'), c ? String(c.sp) : '—', c && c.sp > 3);
+        if (myPing != null) tile(tr('srv_ping', 'Your ping'), myPing + ' ms', myPing > 250);
+        if (mp) tile(tr('srv_players', 'Players'), c ? String(c.pl) : '—');
+        tile(tr('srv_mobs', 'Mobs loaded'), c ? String(c.mobs) : '—', c && c.mobs > 150);
+        tile(tr('srv_npcs', 'NPCs'), c ? String(c.npcs) : '—', c && c.npcs > 6);
+        tile(tr('srv_parts', 'Particles'), c ? String(c.parts) : '—', c && c.parts > 300);
+        tile(tr('srv_drops', 'Items on the ground'), c ? String(c.drops) : '—', c && c.drops > 200);
+        if (c && c.mem != null) tile(tr('srv_mem', 'Memory used'), c.mem + ' MB', c.mem > 1500);
+        if (c && c.cores) tile(tr('srv_cores', 'Processor cores'), String(c.cores));
+        box.appendChild(g);
+        // 📈 los últimos 60 segundos
+        const gl = document.createElement('div'); gl.className = 'srv-glabel'; gl.innerHTML = '';
+        const a1 = document.createElement('span'); a1.className = 'srv-k tps'; a1.textContent = 'TPS'; const a2 = document.createElement('span'); a2.className = 'srv-k use'; a2.textContent = tr('srv_use_short', 'Load %');
+        const a3 = document.createElement('span'); a3.className = 'srv-gt'; a3.textContent = tr('srv_graph', 'Last 60 seconds');
+        gl.appendChild(a3); gl.appendChild(a1); gl.appendChild(a2); box.appendChild(gl);
+        const cv = document.createElement('canvas'); cv.className = 'srv-graph'; cv.width = 480; cv.height = 120; box.appendChild(cv);
+        drawGraph(cv);
+        const note = document.createElement('div'); note.className = 'srv-note';
+        note.textContent = mp ? tr('srv_note', "The server runs in the host's browser. Browsers don't show the real CPU %, so the game load says how busy the game keeps that computer.") : tr('srv_note_solo', "Browsers don't show the real CPU %, so the game load says how busy the game keeps your computer.");
+        box.appendChild(note);
+    }
+    function drawGraph(cv) {
+        const g = cv.getContext('2d'), W = cv.width, H = cv.height, L = ST.hist;
+        g.clearRect(0, 0, W, H);
+        g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, H);
+        g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1;
+        [.25, .5, .75].forEach(function (f) { g.beginPath(); g.moveTo(0, Math.round(H * f) + .5); g.lineTo(W, Math.round(H * f) + .5); g.stroke(); });
+        // (la raya del 100 %: arriba de ella hay lag)
+        const y100 = H - H * (100 / 150);
+        g.strokeStyle = 'rgba(255,120,90,.45)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y100); g.lineTo(W, y100); g.stroke(); g.setLineDash([]);
+        if (L.length < 2) return;
+        const span = 60000, t1 = Date.now(), xOf = function (t) { return W - (t1 - t) / span * W; };
+        const line = function (col, val) { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); L.forEach(function (p, i) { const x = xOf(p.t), y = H - 3 - val(p) * (H - 6); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
+        line('#5fd35f', function (p) { return Math.max(0, Math.min(1, p.tps / 50)); });
+        line('#ffad4a', function (p) { return Math.max(0, Math.min(1, p.use / 150)); });
+    }
+    // (Pausa > Jugadores: una fila con el estado y "Ver")
+    ST.row = function () {
+        const r = document.createElement('div'); r.className = 'pm-srv-row';
+        const l = level(ST.cur);
+        const t = document.createElement('span'); t.className = 'pm-srv-t'; t.textContent = DOT[l] + ' ' + tr('srv_title', 'Server status') + ': ' + levelText(l) + (ST.cur ? ' · ' + summary(ST.cur) : ''); r.appendChild(t);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-srv-btn'; b.textContent = tr('srv_view', 'View'); b.onclick = function () { ST.open(); }; r.appendChild(b);
+        return r;
+    };
+    setInterval(sample, 1000);
+})();

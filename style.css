@@ -4300,6 +4300,30 @@ body.mbw-oldstyle:not(.is-touch) #mbw-play-hud .ph-mode-pc.ph-side { display: fl
 .mk-of-go:hover { background: #5cc160; }
 .mk-of-empty { font-size: 19px; color: #444; padding: 8px 2px; }
 #play-menu .pm-mini.pm-mk { margin-left: 4px; }
+/* 🩺 Estado del servidor (scripts/play-extras.js): la ventanita, el foquito de la lista de jugadores y la fila de Pausa > Jugadores */
+.srv-box { width: min(540px, calc(100vw - 32px)); }
+.srv-big { font-size: 34px; line-height: 1; padding: 4px 0 0; }
+.srv-big.srv-ok { color: #1f6b1f; } .srv-big.srv-slow { color: #8a6100; } .srv-big.srv-lag { color: #a11d1d; } .srv-big.srv-none { color: #555; }
+.srv-host { font-size: 19px; color: #333; }
+.srv-cause { font-size: 19px; color: #fff; background: #8a3a2a; border: 2px solid #5a2015; padding: 4px 8px; text-shadow: 1px 1px 0 #3f1a10; }
+.srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+.srv-tile { display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; color: #fff; text-shadow: 1px 1px 0 #3f3f3f; background: #8b8b8b; border: 2px solid #373737; box-shadow: inset 2px 2px 0 #a5a5a5; }
+.srv-tile b { font-size: 26px; font-weight: normal; line-height: 1; }
+.srv-tile span { font-size: 16px; line-height: 1.1; color: #eee; }
+.srv-tile.bad { background: #9b4a3a; border-color: #5a2015; box-shadow: inset 2px 2px 0 #b86a58; }
+.srv-glabel { display: flex; align-items: center; gap: 12px; font-size: 18px; margin-top: 4px; }
+.srv-gt { flex: 1; }
+.srv-k::before { content: ''; display: inline-block; width: 14px; height: 4px; margin-right: 5px; vertical-align: middle; }
+.srv-k.tps::before { background: #5fd35f; } .srv-k.use::before { background: #ffad4a; }
+.srv-graph { display: block; width: 100%; height: 120px; image-rendering: auto; border: 2px solid #373737; }
+.srv-note { font-size: 15px; color: #444; line-height: 1.15; }
+#mbw-play-hud .ph-pt-srv { display: block; margin-top: 2px; padding: 1px 6px; font: inherit; font-size: 12px; font-weight: normal; color: #fff; cursor: pointer; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 4px; text-shadow: 1px 1px 0 #000; }
+#mbw-play-hud .ph-pt-srv:hover { background: rgba(255,255,255,.25); }
+#mbw-play-hud .ph-pt-srv[data-l="lag"] { background: rgba(200,40,30,.45); }
+#play-menu .pm-srv-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 2px 0 4px; background: rgba(0,0,0,.18); }
+#play-menu .pm-srv-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#play-menu .pm-srv-btn { flex: none; font-family: inherit; cursor: pointer; }
+
 
 /* ===== 🎮 Botones táctiles rediseñados (íconos centrados, estilo "vidrio" oscuro) ===== */
 body.is-touch #mbw-play-hud .ph-pad2 { gap: 12px; right: 16px; bottom: 16px; }
