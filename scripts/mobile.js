@@ -69,10 +69,16 @@
         body.classList.toggle('single-tab', M.touch && T <= 1);   // (solo hace falta en celular / tablet)
         relayout();
     }
+    //    (una sola vez a la vez: si el lienzo nunca queda del tamaño exacto —p. ej. en Firefox, cuando aparece y desaparece una
+    //     barra de desplazamiento— el "resize" volvía a llamar aquí sin fin y el editor no terminaba de cargar)
+    let relaying = false;
     function relayout() {
+        if (relaying) return;
         const ws = $('workspace'), cv = $('canvas');
         if (ws && cv && (cv.width !== ws.clientWidth || cv.height !== ws.clientHeight)) {
+            relaying = true;
             try { window.dispatchEvent(new Event('resize')); } catch (e) { if (typeof resizeCanvas === 'function') resizeCanvas(); }
+            finally { relaying = false; }
         }
     }
 
