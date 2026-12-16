@@ -705,16 +705,16 @@
     M.playerList = function () {
         const out = [], seen = {};
         const meUid = myUid();
-        out.push({ name: myName(), uid: meUid, online: true, me: true, host: amHost() || !inMp(), ping: M.role === 'host' || !M.on ? 0 : M.ping });
+        out.push({ name: myName(), uid: meUid, online: true, me: true, host: amHost() || !inMp(), ping: M.role === 'host' || !M.on ? 0 : M.ping, sk: mySkin() });
         seen[meUid] = 1;
         const rh = M.roomHostPeer();                               // (👑 = el anfitrión de la SALA, aunque la partida la lleve otro)
-        Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; out.push({ name: r.name, uid: r.uid, online: true, host: rh ? k === rh : (M.role === 'guest' && r.name === M.hostName), ping: r.ping || 0 }); if (r.uid) seen[r.uid] = 1; });
+        Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; out.push({ name: r.name, uid: r.uid, online: true, host: rh ? k === rh : (M.role === 'guest' && r.name === M.hostName), ping: r.ping || 0, sk: r.sk || '' }); if (r.uid) seen[r.uid] = 1; });
         // (los que están en la sala pero no jugando: en el editor)
         (Array.isArray(window.roomPlayers) ? window.roomPlayers : []).forEach(function (p) { if (!p || !p.uid || seen[p.uid]) return; seen[p.uid] = 1; out.push({ name: p.name || p.username || 'Player', uid: p.uid, online: true, editing: true, ping: 0 }); });
         // 🤖 (mod NPCs) los que andan por aquí: como uno más (solo el anfitrión sabe que son NPCs)
         try { const NL = window.mbwPlay && window.mbwPlay.npc && window.mbwPlay.npc.on() ? window.mbwPlay.npc.list() : []; NL.forEach(function (q) { out.push({ name: q.name, uid: 'npc:' + q.key, online: true, npc: true, ping: 25 + (q.key.charCodeAt(q.key.length - 1) % 60) }); }); } catch (e) { /* nada */ }
         const P = (mbwom.world && mbwom.world.mbwePlayers) || {};
-        Object.keys(P).forEach(function (u) { if (seen[u]) return; seen[u] = 1; out.push({ name: P[u].name || 'Player', uid: u, online: false, last: P[u].last || 0 }); });
+        Object.keys(P).forEach(function (u) { if (seen[u]) return; seen[u] = 1; const og = (mbwom.world && mbwom.world.mbweOffline) ? mbwom.world.mbweOffline[u] : null; out.push({ name: P[u].name || 'Player', uid: u, online: false, last: P[u].last || 0, sk: (og && og.sk) || '' }); });
         // 👥 servidor permanente: también los de su lista guardada en línea (todos los que alguna vez entraron)
         const RS = (window.mbwSavedServers && typeof window.mbwSavedServers.roster === 'function') ? window.mbwSavedServers.roster() : {};
         Object.keys(RS).forEach(function (u) { if (seen[u]) { const o = out.find(function (q) { return q.uid === u && !q.online; }); if (o && (RS[u].last || 0) > (o.last || 0)) o.last = RS[u].last; return; } seen[u] = 1; out.push({ name: RS[u].name || 'Player', uid: u, online: false, last: RS[u].last || 0 }); });

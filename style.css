@@ -4028,12 +4028,12 @@ body.is-touch #mbw-play-hud .ph-cmds.ph-side { right: calc(50% + 178px); }
 /* ⏸ menú de pausa: botones más altos y grandes; la lista de jugadores pegada a la derecha (con un margen) */
 .pm-btn { padding: 17px 14px; font-size: 20px; }
 .pm-left { gap: 12px; }
-.pm-box.pm-3col { width: min(700px, calc(100vw - 360px)); }
+.pm-box.pm-3col { width: min(700px, calc(100vw - 360px)); margin-right: 320px; }   /* (deja lugar a la lista de jugadores de la derecha: ya no tapa la skin) */
 .pm-box.pm-3col .pm-right { position: fixed; top: 24px; right: 28px; width: 290px; flex: none; max-height: calc(100vh - 48px); overflow-y: auto; }
 .pm-box.pm-3col .pm-right .pm-players { max-height: none; }
 .pm-pl-head { font-size: 17px; }
 .pm-pl-row { font-size: 15px; padding: 6px 4px; }
-@media (max-width: 900px) { .pm-box.pm-3col { width: min(960px, calc(100vw - 32px)); } .pm-box.pm-3col .pm-right { position: static; width: auto; flex: 0 0 240px; } }
+@media (max-width: 900px) { .pm-box.pm-3col { width: min(960px, calc(100vw - 32px)); margin-right: 0; } .pm-box.pm-3col .pm-right { position: static; width: auto; flex: 0 0 240px; } }
 @media (max-width: 640px), (max-height: 480px) { .pm-btn { padding: 10px; font-size: 16px; } .pm-left { gap: 8px; } }
 
 /* ==========================================================================
@@ -4324,8 +4324,8 @@ body.mbw-oldstyle:not(.is-touch) #mbw-play-hud .ph-mode-pc.ph-side { display: fl
 #mbw-play-hud .ph-pt-srv { display: block; margin-top: 2px; padding: 1px 6px; font: inherit; font-size: 12px; font-weight: normal; color: #fff; cursor: pointer; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 4px; text-shadow: 1px 1px 0 #000; }
 #mbw-play-hud .ph-pt-srv:hover { background: rgba(255,255,255,.25); }
 #mbw-play-hud .ph-pt-srv[data-l="lag"] { background: rgba(200,40,30,.45); }
-#play-menu .pm-srv-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 2px 0 4px; background: rgba(0,0,0,.18); }
-#play-menu .pm-srv-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#play-menu .pm-srv-row, .pm-tablist .pm-srv-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 2px 0 4px; background: rgba(0,0,0,.18); }
+#play-menu .pm-srv-t, .pm-tablist .pm-srv-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #play-menu .pm-srv-btn { flex: none; font-family: inherit; cursor: pointer; }
 
 
@@ -4841,3 +4841,70 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 .soc-sec > summary { cursor: pointer; color: #8d9bb0; font-size: 13px; padding: 6px 4px; list-style-position: inside; }
 .soc-sec[open] > summary { margin-bottom: 4px; }
 .soc-sec > .soc-card { margin-bottom: 6px; }
+
+/* 🌍 My Worlds (scripts/file-menu.js: mwCard) — cuadrícula de tarjetas con la foto del mundo, buscador y "Nuevo mundo" */
+.mw-head { display: flex; align-items: center; gap: 10px; max-width: 1100px; flex-wrap: wrap; }
+.mw-search { flex: 1 1 220px; max-width: 360px; margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; box-sizing: border-box;
+    background: rgba(10,16,30,.85); border: 2px solid #34445f; border-radius: 6px; color: #8d9bb0; cursor: text; }
+.mw-search:focus-within { border-color: #4DA6FF; }
+.mw-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 15px Arial, sans-serif; }
+.mw-search input::placeholder { color: #8d9bb0; }
+.mw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; margin-top: 18px; max-width: 1100px; }
+.mw-card { position: relative; display: flex; flex-direction: column; background: rgba(13,20,36,.92); border: 2px solid #2b3a55; border-radius: 8px; overflow: hidden; cursor: pointer;
+    transition: transform .15s ease, border-color .15s ease; }
+.mw-card:hover, .mw-card:focus-visible { transform: translateY(-3px); border-color: #4DA6FF; outline: none; }
+.mw-card.is-pinned { border-color: #f1c40f; }
+.mw-thumb { position: relative; aspect-ratio: 16 / 9; background: #1a2438; border-bottom: 2px solid #2b3a55; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.mw-thumb img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+.mw-noimg { font-size: 44px; opacity: .35; }
+.mw-tool { position: absolute; top: 8px; width: 32px; height: 32px; border-radius: 6px; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55); color: #fff;
+    font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; opacity: 0; transition: opacity .15s; }
+.mw-pin { left: 8px; }
+.mw-pin.on { opacity: 1; background: rgba(241,196,15,.9); border-color: #f39c12; }
+.mw-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.mw-tools .mw-tool { position: static; }
+.mw-card:hover .mw-tool, .mw-card:focus-within .mw-tool { opacity: 1; }
+.mw-tool:hover { background: rgba(0,0,0,.8); }
+.mw-del:hover { background: rgba(231,76,60,.95); border-color: #c0392b; }
+.mw-hist:hover { background: rgba(52,152,219,.95); border-color: #2980b9; }
+.mw-tool:focus-visible { opacity: 1; outline: 2px solid #ffd84a; }
+.mw-body { padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mw-name { font: bold 15px Arial, sans-serif; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mw-meta { font: 12px Arial, sans-serif; color: #8d9bb0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mw-sub { font: 11.5px Arial, sans-serif; color: #6f7d92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mw-badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-right: 5px; background: #5c4a0c; color: #ffe08a; }
+.mw-new { min-height: 170px; border: 2px dashed #3a4a66; border-radius: 8px; background: transparent; color: #8d9bb0; font: 15px Arial, sans-serif; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.mw-new b { font-size: 36px; line-height: 1; color: #4DA6FF; }
+.mw-new:hover, .mw-new:focus-visible { border-color: #4DA6FF; color: #fff; outline: none; }
+.mw-none { display: none; grid-column: 1 / -1; padding: 30px; text-align: center; color: #8d9bb0; font: 15px Arial, sans-serif; }
+.mw-skel { pointer-events: none; animation: mwPulse 1.4s infinite ease-in-out; }
+.mw-skel .mw-bar { height: 12px; border-radius: 4px; background: rgba(150,150,150,.25); margin: 3px 0; }
+@keyframes mwPulse { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .mw-card { transition: none; } .mw-skel { animation: none; } }
+@media (hover: none) { .mw-tool { opacity: 1; } }
+@media (max-width: 700px) { .mw-search { max-width: none; order: 3; flex-basis: 100%; } .mw-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; } }
+
+/* 👥 lista de jugadores de la pausa (y la de Tab): una tarjeta por jugador con su cabeza (scripts/play-menu.js: playerCard) */
+.pm-pl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pm-pl-title { font-size: 19px; font-weight: 700; text-shadow: 2px 2px 0 #000; }
+.pm-pl-count { font-size: 13px; font-weight: 400; color: #cfd8dc; white-space: nowrap; }
+#play-menu .pm-srv-row, .pm-tablist .pm-srv-row { margin: 0 0 8px; padding: 6px 9px; background: rgba(46,125,50,.32); border: 2px solid rgba(76,175,80,.85); }
+.pm-pl-row.pm-card { gap: 9px; padding: 5px 8px; margin-bottom: 6px; border-top: 0; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.18); }
+.pm-pl-row.pm-card.off { opacity: .6; background: rgba(0,0,0,.25); }
+.pm-head { width: 30px; height: 30px; flex: none; image-rendering: pixelated; background: #2a2a2a; border: 2px solid rgba(0,0,0,.55); box-sizing: content-box; }
+.pm-pl-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.pm-pl-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pm-pl-top .pm-pl-name { flex: 0 1 auto; font-size: 15px; font-weight: 700; text-shadow: 1px 1px 0 #000; }
+.pm-pl-sub { font-size: 12px; color: #c9d1d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-tag.pm-me { font-size: 11px; padding: 1px 6px; background: #5aa33a; border: 1px solid #2e5e1a; color: #fff; }
+#play-menu .pm-card .pm-btn.pm-mini { width: 30px; height: 30px; padding: 0; margin: 0; flex: none; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+#play-menu .pm-mini.pm-mk { margin-left: 0; }
+.pm-off-fold { width: 100%; color: #fff; font: inherit; cursor: pointer; opacity: .85; background: rgba(0,0,0,.3) !important; }
+.pm-off-fold:hover, .pm-off-fold:focus-visible { opacity: 1; border-color: rgba(255,255,255,.4); outline: none; }
+.pm-off-fold .pm-pl-name { font-size: 13px; font-weight: 700; }
+.pm-off-faces { display: flex; gap: 3px; flex: none; }
+.pm-off-faces .pm-head { width: 20px; height: 20px; border-width: 1px; }
+.pm-off-arrow { flex: none; font-size: 16px; color: #90caf9; transition: transform .15s; }
+.pm-off-fold.open .pm-off-arrow { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .pm-off-arrow { transition: none; } }

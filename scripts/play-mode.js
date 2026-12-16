@@ -6650,6 +6650,27 @@
         return c;
     }
     window.mbwPlay.frameOf = frameOf;
+    // 🙂 la cabeza de una skin (8×8 del primer cuadro), para la lista de jugadores. Sin skin: la de Frank.
+    const headBox = new WeakMap();
+    window.mbwPlay.drawHead = function (cv, id) {
+        const g = cv && cv.getContext && cv.getContext('2d'); if (!g) return false;
+        const sheet = (id ? skinSheet(id) : null) || frank;
+        if (!(sheet && (sheet.naturalWidth || sheet.width))) return false;
+        const f = frameOf(sheet, 0);
+        let hb = headBox.get(f);
+        if (!hb) {
+            hb = { x: 4, y: 2 };                                              // (lo normal en las skins de Mine Blocks)
+            try {
+                const d = f.getContext('2d').getImageData(0, 0, 16, 10).data; let x0 = 16, x1 = -1, y0 = 10;
+                for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if (d[(y * 16 + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+                if (x1 >= 0 && x1 - x0 < 14) hb = { x: Math.max(0, Math.min(8, Math.round((x0 + x1 + 1) / 2) - 4)), y: Math.min(2, y0) };
+            } catch (e) { /* (imagen de otro sitio: se queda la posición normal) */ }
+            if (f !== sheet) headBox.set(f, hb);
+        }
+        g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height);
+        g.drawImage(f, hb.x, hb.y, 8, 8, 0, 0, cv.width, cv.height);
+        return true;
+    };
     const BOB = { 1: 1, 2: 1, 3: 1 };                                   // (los 3 cuadros de caminar en que el cuerpo sube 1 pixel)
     function drawFrank() {
         if (!(frank.complete && frank.naturalWidth >= 272)) return false;

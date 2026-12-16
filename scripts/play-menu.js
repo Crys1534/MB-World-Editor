@@ -42,33 +42,72 @@
         if (h < 24) return f(h, 'pm_t_h1', 'pm_t_h', '1 hour', '{n} hours');
         return f(d, 'pm_t_d1', 'pm_t_d', '1 day', '{n} days');
     }
+    // 👥 la lista de jugadores: una tarjeta por jugador con su cabeza, qué está haciendo y su conexión;
+    //    los desconectados van juntos en una fila que se abre (se queda abierta mientras el menú siga abierto)
+    let offOpen = false;
+    function headCv(p) {
+        const c = el('canvas', 'pm-head'); c.width = 8; c.height = 8;
+        if (P() && P().drawHead) P().drawHead(c, p.sk || '');
+        return c;
+    }
+    function agoText(t) { if (!t) return ''; const a = ago(t); return Date.now() - t < 60000 ? a : tr('pm_ago_fmt', '{t} ago').replace('{t}', a); }
+    function playerCard(p) {
+        const r = el('div', 'pm-pl-row pm-card' + (p.online ? '' : ' off'));
+        r.appendChild(headCv(p));
+        const info = el('div', 'pm-pl-info');
+        const top = el('div', 'pm-pl-top');
+        top.appendChild(el('span', 'pm-pl-name', String(p.name || 'Player')));
+        if (p.me) top.appendChild(el('span', 'pm-tag pm-me', tr('pm_you', 'you')));
+        if (p.host) top.appendChild(el('span', 'pm-tag', '👑'));
+        info.appendChild(top);
+        const npcV = p.npc && P() && P().npc && P().npc.hostView();      // 🤖 (solo el anfitrión sabe que es un NPC)
+        let st;
+        if (!p.online) st = agoText(p.last);
+        else if (p.editing) st = '✏️ ' + tr('pm_in_editor', 'In the editor');
+        else if (npcV) st = '🤖 ' + tr('pm_role_npc', 'NPC');
+        else if (p.host) st = tr('pm_role_host', 'Host') + (p.me ? '' : ' · ' + tr('pm_role_playing', 'Playing'));
+        else st = tr('pm_role_playing', 'Playing') + (p.ping && !p.me ? ' · ' + p.ping + ' ms' : '');
+        info.appendChild(el('div', 'pm-pl-sub', st));
+        r.appendChild(info);
+        // 🎒 el que lleva la partida puede ver y cambiar el inventario de los demás (scripts/mp-extras.js)
+        if (!p.me && p.uid && window.mbwMpInv && (p.npc ? npcV && P().npc.canEdit() : window.mbwMpInv.canUse())) { const b = btn('🎒', 'pm-mini pm-inv', function () { window.mbwMpInv.open(p.uid, p.name); }); b.title = tr('pm_inv_title', 'Inventory'); r.appendChild(b); }
+        // ⭐ y sus marcadores (aunque no esté conectado)
+        const MK = window.mbwPlay && window.mbwPlay.marks;
+        if (!p.me && p.uid && !p.npc && MK && MK.canSeeOthers && MK.canSeeOthers()) { const mb = btn('⭐', 'pm-mini pm-mk', function () { MK.showOf(p.uid, p.name); }); mb.title = tr('mk_of_btn', 'See their markers'); r.appendChild(mb); }
+        if (p.online) r.appendChild(bars(p.ping || 0, true));
+        return r;
+    }
     function playerRows(box, withLast) {
+        const keepScroll = box.scrollTop;
         box.textContent = '';
-        const list = (M() && M().playerList) ? M().playerList() : [{ name: (localStorage.getItem('mbw_username') || 'Player'), online: true, me: true, host: true, ping: 0 }];
+        const list = (M() && M().playerList) ? M().playerList() : [{ name: (localStorage.getItem('mbw_username') || 'Player'), online: true, me: true, host: true, ping: 0, sk: (P() && P().skin) ? P().skin() : '' }];
         const on = list.filter(function (p) { return p.online; }), off = list.filter(function (p) { return !p.online; }).sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
         // (el límite es de conectados A LA VEZ; la lista muestra a TODOS los que alguna vez jugaron)
         const lim = inRoom() ? Math.max(on.length, Math.min(MAX, Number(window.multiplayerPlayerLimit) || MAX)) : Math.max(1, on.length);   // (🤖 con NPCs puede haber más)
-        const head = el('div', 'pm-pl-head', tr('pm_players', 'Players') + ' · ' + on.length + '/' + lim + ' ' + tr('pm_online_now', 'online') + (withLast && off.length ? ' · ' + list.length + ' ' + tr('pm_total', 'total') : ''));
+        const head = el('div', 'pm-pl-head');
+        head.appendChild(el('span', 'pm-pl-title', tr('pm_players', 'Players')));
+        head.appendChild(el('span', 'pm-pl-count', on.length + ' / ' + lim + ' ' + tr('pm_online_now', 'online')));
         box.appendChild(head);
         if (window.mbwSrvStat && P() && P().state && P().state.playing) box.appendChild(window.mbwSrvStat.row());   // 🩺 estado del servidor
-        on.concat(withLast ? off : []).forEach(function (p) {
-            const r = el('div', 'pm-pl-row' + (p.online ? '' : ' off'));
-            const dot = el('span', 'pm-dot'); r.appendChild(dot);
-            const npcV = p.npc && P() && P().npc && P().npc.hostView();      // 🤖 (solo el anfitrión sabe que es un NPC)
-            const nm = el('span', 'pm-pl-name', String(p.name || 'Player')); r.appendChild(nm);
-            if (p.host) r.appendChild(el('span', 'pm-tag', '👑'));
-            if (p.me) r.appendChild(el('span', 'pm-tag pm-me', tr('pm_you', 'you')));
-            if (!p.online) r.appendChild(el('span', 'pm-last', ago(p.last)));
-            else if (p.editing) r.appendChild(el('span', 'pm-last', '✏️ ' + tr('pm_editing', 'editor')));
-            r.appendChild(bars(p.ping || 0, p.online));
-            // 🎒 el que lleva la partida puede ver y cambiar el inventario de los demás (scripts/mp-extras.js)
-            if (!p.me && p.uid && window.mbwMpInv && (p.npc ? npcV && P().npc.canEdit() : window.mbwMpInv.canUse())) r.appendChild(btn('🎒', 'pm-mini pm-inv', function () { window.mbwMpInv.open(p.uid, p.name); }));
-            // ⭐ y sus marcadores (aunque no esté conectado)
-            const MK = window.mbwPlay && window.mbwPlay.marks;
-            if (!p.me && p.uid && !p.npc && MK && MK.canSeeOthers && MK.canSeeOthers()) { const mb = btn('⭐', 'pm-mini pm-mk', function () { MK.showOf(p.uid, p.name); }); mb.title = tr('mk_of_btn', 'See their markers'); r.appendChild(mb); }
-            box.appendChild(r);
-        });
+        on.forEach(function (p) { box.appendChild(playerCard(p)); });
+        if (withLast && off.length) {
+            const fold = el('button', 'pm-pl-row pm-card pm-off-fold' + (offOpen ? ' open' : ''));
+            fold.type = 'button';
+            fold.setAttribute('aria-expanded', offOpen ? 'true' : 'false');
+            const faces = el('span', 'pm-off-faces');
+            off.slice(0, 3).forEach(function (p) { faces.appendChild(headCv(p)); });
+            fold.appendChild(faces);
+            const info = el('span', 'pm-pl-info');
+            info.appendChild(el('span', 'pm-pl-name', tr('pm_offline_n', 'Offline ({n})').replace('{n}', off.length)));
+            if (off[0].last) info.appendChild(el('span', 'pm-pl-sub', tr('pm_last_seen', 'Last: {t}').replace('{t}', agoText(off[0].last))));
+            fold.appendChild(info);
+            fold.appendChild(el('span', 'pm-off-arrow', '▸'));
+            fold.addEventListener('click', function (e) { e.stopPropagation(); offOpen = !offOpen; playerRows(box, withLast); });
+            box.appendChild(fold);
+            if (offOpen) off.forEach(function (p) { box.appendChild(playerCard(p)); });
+        }
         if (withLast && !off.length && !inRoom()) box.appendChild(el('div', 'pm-pl-note', tr('pm_solo_note', 'Playing on your own. In a multiplayer room, everyone who plays this world shows up here.')));
+        box.scrollTop = keepScroll;
     }
 
     // ------------------------------------------------------------------ el menú

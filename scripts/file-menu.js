@@ -163,8 +163,9 @@ function initBackstageMenu() {
             </div>
 
             <div id="panel-my-worlds" class="backstage-panel active">
-                <div style="display: flex; justify-content: space-between; align-items: center; max-width: 900px;">
+                <div class="mw-head">
                     <h2 style="margin: 0; color: white; font-family: 'Pixeltype', sans-serif; font-size: 32px; text-shadow: 2px 2px 0 #000;" data-i18n="lbl_my_worlds">My Worlds</h2>
+                    <label class="mw-search"><span aria-hidden="true">🔍</span><input id="mw-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="mw_search_ph" placeholder="Search a world…" oninput="mbwFilterWorlds(this.value)"></label>
                     <div style="display: flex; gap: 10px;">
     <button onclick="document.getElementById('backup-upload-input').click()" 
             onmouseover="this.style.backgroundColor='#41b3ff'" 
@@ -181,7 +182,7 @@ function initBackstageMenu() {
     </button>
 </div>
                 </div>
-                <div id="fs-local-worlds-list" style="display: flex; flex-direction: column; max-width: 900px;"></div>
+                <div id="fs-local-worlds-list" class="mw-grid"></div>
                 
                 <input type="file" id="backup-upload-input" accept=".zip,.mbw" multiple style="display: none;" onchange="importBackupFiles(event)">
             </div>
@@ -506,31 +507,70 @@ window.computeWorldFileBytes = function(data) {
 
 window.__worldsListToken = 0;   // cada vez que se dibuja la lista sube; así un dibujo viejo que termina tarde no pisa al nuevo
 
+// 🗓 "hoy, 4:12 PM", "ayer", "hace 3 días" o la fecha
+function mwWhen(t) {
+    const d = new Date(Number(t) || 0); if (!t || isNaN(d)) return '';
+    const day = (x) => { const c = new Date(x); c.setHours(0, 0, 0, 0); return c.getTime(); };
+    const days = Math.round((day(Date.now()) - day(d)) / 86400000);
+    const hm = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (days <= 0) return tmsg('mw_today', 'today, {t}', { t: hm });
+    if (days === 1) return tmsg('mw_yesterday', 'yesterday, {t}', { t: hm });
+    if (days < 7) return tmsg('mw_days_ago', '{n} days ago', { n: days });
+    return d.toLocaleDateString();
+}
+// 🌍 una tarjeta de My Worlds: foto, nombre, cuándo y cuánto pesa; 📌 fijar, 🕒 historial y 🗑 borrar al pasar el mouse
+function mwCard(w, index, pinned) {
+    const card = document.createElement('div');
+    card.className = 'mw-card' + (pinned ? ' is-pinned' : '');
+    card.tabIndex = 0; card.setAttribute('role', 'button');
+    card.dataset.name = String(w.name).toLowerCase();
+    const open = () => { loadSavedLocalWorld(w.name); closeFileMenu(); };
+    card.onclick = open;
+    card.onkeydown = (e) => { if (e.key === 'Enter' && e.target === card) open(); };
+    const th = document.createElement('div'); th.className = 'mw-thumb';
+    if (w.thumb) { const im = document.createElement('img'); im.src = w.thumb; im.alt = ''; im.loading = 'lazy'; th.appendChild(im); }
+    else th.innerHTML = '<span class="mw-noimg" aria-hidden="true">🌍</span>';
+    const tool = (cls, icon, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mw-tool ' + cls; b.textContent = icon; b.title = title; b.setAttribute('aria-label', title); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
+    th.appendChild(tool('mw-pin' + (pinned ? ' on' : ''), '📌', pinned ? tmsg('mw_unpin', 'Unpin') : tmsg('mw_pin', 'Pin to the top'), () => togglePinWorld(w.name)));
+    const right = document.createElement('div'); right.className = 'mw-tools';
+    right.appendChild(tool('mw-hist', '🕒', tmsg('mw_history', 'Version history'), () => openBackupsModal(w.name)));
+    right.appendChild(tool('mw-del', '🗑', tmsg('mw_delete', 'Delete world'), () => deleteSavedLocalWorld(w.name)));
+    th.appendChild(right);
+    card.appendChild(th);
+    const body = document.createElement('div'); body.className = 'mw-body';
+    const nm = document.createElement('div'); nm.className = 'mw-name'; nm.textContent = w.name; nm.title = w.name; body.appendChild(nm);
+    const meta = document.createElement('div'); meta.className = 'mw-meta';
+    if (pinned) { const pb = document.createElement('span'); pb.className = 'mw-badge'; pb.textContent = tmsg('mw_pinned', 'Pinned'); meta.appendChild(pb); }
+    meta.appendChild(document.createTextNode(mwWhen(w.date) + ' · '));
+    const sz = document.createElement('span'); sz.id = 'size-calc-' + index;
+    if (w.size != null && w.data === undefined) sz.textContent = window.formatBytes ? window.formatBytes(w.size) : (w.size / 1024).toFixed(1) + ' KB';
+    else { sz.textContent = '…'; sz.style.opacity = '0.5'; sz.setAttribute('data-pending', '1'); }
+    meta.appendChild(sz);
+    body.appendChild(meta);
+    const fi = w.fileInfo || {};
+    if (fi.author || fi.version) { const au = document.createElement('div'); au.className = 'mw-sub'; au.textContent = [fi.author ? tmsg('mw_by', 'by {name}', { name: fi.author }) : '', fi.version ? 'v' + fi.version : ''].filter(Boolean).join(' · '); body.appendChild(au); }
+    card.appendChild(body);
+    return card;
+}
+// 🔍 el buscador de My Worlds (solo esconde las tarjetas que no coinciden)
+window.mbwFilterWorlds = function (q) {
+    const list = document.getElementById('fs-local-worlds-list'); if (!list) return;
+    const t = String(q || '').trim().toLowerCase(); let shown = 0;
+    list.querySelectorAll('.mw-card:not(.mw-skel)').forEach(c => { const ok = !t || c.dataset.name.includes(t); c.style.display = ok ? '' : 'none'; if (ok) shown++; });
+    const nw = list.querySelector('.mw-new'); if (nw) nw.style.display = t ? 'none' : '';
+    const none = document.getElementById('mw-none'); if (none) none.style.display = t && !shown ? 'block' : 'none';
+};
+
 window.renderFullscreenWorldsList = async function() {
     const listDiv = document.getElementById("fs-local-worlds-list");
     if(!listDiv || typeof localDB === 'undefined') return;
     const myToken = ++window.__worldsListToken;
     
-    // 1. DIBUJAR TARJETAS FANTASMA (Efecto YouTube / Skeleton)
-    listDiv.style.cssText = ""; 
-    listDiv.className = "template-grid";
-    
-    let skeletonsHTML = `<style>
-        @keyframes mbwPulse { 0% { opacity: 0.4; } 50% { opacity: 0.8; } 100% { opacity: 0.4; } }
-        .mbw-skeleton { animation: mbwPulse 1.5s infinite ease-in-out; pointer-events: none; }
-    </style>`;
-    
-    for(let i=0; i<8; i++) {
-        skeletonsHTML += `
-        <div class="template-card mbw-skeleton">
-            <div class="template-thumb" style="background: rgba(150,150,150,0.15);"></div>
-            <div class="template-info" style="gap: 8px; display: flex; flex-direction: column;">
-                <div style="width: 80%; height: 16px; background: rgba(150,150,150,0.3); border-radius: 4px;"></div>
-                <div style="width: 50%; height: 12px; background: rgba(150,150,150,0.2); border-radius: 4px;"></div>
-                <div style="width: 60%; height: 12px; background: rgba(150,150,150,0.2); border-radius: 4px;"></div>
-            </div>
-        </div>`;
-    }
+    // 1. TARJETAS FANTASMA mientras se leen los mundos (con la misma forma que las de verdad)
+    listDiv.style.cssText = "";
+    listDiv.className = "mw-grid";
+    let skeletonsHTML = '';
+    for (let i = 0; i < 6; i++) skeletonsHTML += '<div class="mw-card mw-skel"><div class="mw-thumb"></div><div class="mw-body"><div class="mw-bar" style="width:70%"></div><div class="mw-bar" style="width:45%"></div></div></div>';
     listDiv.innerHTML = skeletonsHTML;
     
     // 2. Esperamos 50ms para que el navegador pinte los esqueletos y luego cargamos la DB
@@ -560,26 +600,22 @@ window.renderFullscreenWorldsList = async function() {
                 return b.date - a.date; // Si empatan (ambos fijados o ninguno), gana el más reciente
             });
             
-            // 3. REEMPLAZAR LOS ESQUELETOS POR LAS TARJETAS REALES
-            listDiv.innerHTML = worlds.map((w, index) => {
-                const dateObj = new Date(w.date);
-                const dateStr = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                const safeName = w.name.replace(/'/g, "\\'");
-                
-                return createUnifiedWorldCard({ 
-                    isTemplate: false, 
-                    isPinned: pinnedWorlds.includes(w.name), // 📌 Le decimos a la tarjeta que active el estilo amarillo
-                    name: w.name, 
-                    author: w.fileInfo ? w.fileInfo.author : "", 
-                    version: w.fileInfo ? w.fileInfo.version : "", 
-                    image: w.thumb, 
-                    dateStr: dateStr, 
-                    sizeStr: (w.size != null && w.data === undefined)
-                        ? `<span id="size-calc-${index}">${window.formatBytes ? window.formatBytes(w.size) : (w.size / 1024).toFixed(1) + ' KB'}</span>`   // peso ya recordado: sale al instante
-                        : `<span id="size-calc-${index}" style="opacity: 0.5;" data-pending="1">Calculating...</span>`, 
-                    onClick: `loadSavedLocalWorld('${safeName}'); closeFileMenu();` 
-                });
-            }).join('');
+            // 3. LAS TARJETAS DE VERDAD (hechas con elementos, no con texto: un nombre con comillas o < ya no rompe nada)
+            listDiv.textContent = '';
+            worlds.forEach((w, index) => {
+                listDiv.appendChild(mwCard(w, index, pinnedWorlds.includes(w.name)));
+            });
+            const nw = document.createElement('button');
+            nw.type = 'button'; nw.className = 'mw-new';
+            nw.innerHTML = '<b aria-hidden="true">+</b><span></span>';
+            nw.querySelector('span').textContent = tmsg('mw_new_world', 'New world');
+            nw.onclick = () => switchBackstageTab('templates');
+            listDiv.appendChild(nw);
+            const none = document.createElement('div'); none.className = 'mw-none'; none.id = 'mw-none';
+            none.textContent = tmsg('mw_no_match', 'No world has that name.');
+            listDiv.appendChild(none);
+            const q = document.getElementById('mw-search');
+            if (q && q.value) window.mbwFilterWorlds(q.value);
 
             // 4. CALCULAR LOS PESOS SIN LAG (solo los que todavía no se conocen; el resultado se recuerda)
             let index = 0;
@@ -600,7 +636,7 @@ window.renderFullscreenWorldsList = async function() {
                     }
                     const bytes = window.computeWorldFileBytes(data);
                     
-                    spanCalc.innerHTML = window.formatBytes ? window.formatBytes(bytes) : (bytes / 1024).toFixed(1) + ' KB';
+                    spanCalc.textContent = window.formatBytes ? window.formatBytes(bytes) : (bytes / 1024).toFixed(1) + ' KB';
                     spanCalc.style.opacity = "1"; 
                     spanCalc.removeAttribute('data-pending');
                     if (w.data === undefined && localDB.metaSetSize) localDB.metaSetSize(w.name, w.date, bytes);
