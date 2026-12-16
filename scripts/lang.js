@@ -3,6 +3,7 @@
 // ==========================================
 const i18n = {
     en: {
+        "play_tp_lastspot": "Teleported to the last place {name} was seen.",
         "pm_ago_fmt": "{t} ago",
         "pm_in_editor": "In the editor",
         "pm_role_npc": "NPC",
@@ -2076,6 +2077,7 @@ const i18n = {
 	
 	
     es: {
+        "play_tp_lastspot": "Te teletransportaste al último lugar donde se vio a {name}.",
         "pm_ago_fmt": "hace {t}",
         "pm_in_editor": "En el editor",
         "pm_role_npc": "NPC",
@@ -4149,6 +4151,7 @@ const i18n = {
 	
 	
 	pt: {
+        "play_tp_lastspot": "Você foi teletransportado para o último lugar onde {name} foi visto.",
         "pm_ago_fmt": "há {t}",
         "pm_in_editor": "No editor",
         "pm_role_npc": "NPC",

@@ -2857,14 +2857,36 @@
             runCommand(cmd, { forced: true }); hud.dirty = true;
         }, TP_WAIT);
     }
+    // 👻 dónde se quedó un jugador desconectado: su fantasma (el lugar exacto al irse) o, si no hay, el último lugar que el
+    //    mundo guardó de él (mbwePlayers: se va apuntando mientras juega). Sirve aunque se haya ido en otra partida.
+    function offlineSpot(name) {
+        const want = String(name || '').trim().toLowerCase(); if (!want) return null;
+        const w = W(), G = w.mbweOffline || {}, P0 = w.mbwePlayers || {};
+        let me = ''; try { me = localStorage.getItem('mbw_uid') || ''; } catch (e) { /* nada */ }
+        const gk = Object.keys(G).find(function (q) { const g = G[q]; return g && String(g.n || '').toLowerCase() === want && isFinite(Number(g.x)) && isFinite(Number(g.y)); });
+        if (gk) return { n: G[gk].n, x: Number(G[gk].x), y: Number(G[gk].y), s: Number(G[gk].s) || 1, ghost: true };
+        let best = null;
+        Object.keys(P0).forEach(function (u) {
+            const r = P0[u]; if (!r || u === me || String(r.name || '').toLowerCase() !== want || !isFinite(Number(r.x)) || !isFinite(Number(r.y))) return;
+            if (!best || (Number(r.last) || 0) > (Number(best.last) || 0)) best = r;
+        });
+        return best ? { n: String(best.name), x: Number(best.x), y: Number(best.y), s: Number(best.s) || 1, ghost: false } : null;
+    }
+    function offlineNames() {
+        const w = W(), G = w.mbweOffline || {}, P0 = w.mbwePlayers || {}, out = [];
+        let me = ''; try { me = localStorage.getItem('mbw_uid') || ''; } catch (e) { /* nada */ }
+        Object.keys(G).forEach(function (k) { if (G[k] && G[k].n) out.push(String(G[k].n)); });
+        Object.keys(P0).forEach(function (u) { const r = P0[u]; if (u !== me && r && r.name && isFinite(Number(r.x)) && out.indexOf(String(r.name)) < 0) out.push(String(r.name)); });
+        return out;
+    }
     function onOthers(c, d, boss) {
         const at = OTHERS[d[0]]; if (!at || !S.mp) return false;
         const raw = c.split(/\s+/), tag = raw[at];
         if (!tag || tag[0] !== '@') return false;
         if (d[0] === 'tp' && raw.length === 2) return false;                 // (/tp @Ana solo: ir YO a donde está Ana)
         if (d[0] === 'tp') {                                                // (… también con un nombre que tiene espacios, de alguien conectado o desconectado 👻)
-            const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase(), R = (window.mbwMpPlay && window.mbwMpPlay.remotes) || {}, G = W().mbweOffline || {};
-            if (Object.keys(R).some(function (k) { return String(R[k].name || '').toLowerCase() === full; }) || Object.keys(G).some(function (k) { return String((G[k] && G[k].n) || '').toLowerCase() === full; })) return false;
+            const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase(), R = (window.mbwMpPlay && window.mbwMpPlay.remotes) || {};
+            if (Object.keys(R).some(function (k) { return String(R[k].name || '').toLowerCase() === full; }) || offlineSpot(full)) return false;
         }
         const T = targets(tag);
         if (!T) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', tag.slice(1))); return true; }
@@ -2960,16 +2982,16 @@
                     const k = Object.keys(R || {}).find(function (q) { const n = String(R[q].name || '').toLowerCase(); return n === want || n === full0; });
                     if (!k) {
                         // 👻 ir a donde se quedó un jugador desconectado. Sirve el nombre completo, aunque tenga espacios.
-                        const G = w.mbweOffline || {};                    // (cualquiera que pueda usar /tp: es solo ir a un lugar del mundo)
+                        //    (cualquiera que pueda usar /tp: es solo ir a un lugar del mundo)
                         const full = c.replace(/^\s*[\/\\]?tp\s+@/i, '').trim().toLowerCase();
-                        const gk = Object.keys(G).find(function (q) { const n = String((G[q] && G[q].n) || '').toLowerCase(); return n && (n === want || n === full) && isFinite(Number(G[q].x)) && isFinite(Number(G[q].y)); });
-                        if (!gk) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
-                        const gh = G[gk], gs = Number(gh.s) || 1;
+                        const gh = offlineSpot(full) || offlineSpot(want);
+                        if (!gh) { say('[INFO] ' + tr('mpplay_tp_noone', 'There is no player called "{name}" in this game.').replace('{name}', want)); return; }
+                        const gs = gh.s;
                         if (gs !== (mbwom.currentScene || 1) && !changeDim(gs, 'cmd')) { say('[INFO] ' + tr('mpplay_tp_dim', '{name} is in another dimension.').replace('{name}', gh.n)); return; }
                         w.worldX = Number(gh.x); w.worldY = Number(gh.y); w.xSpeed = 0; w.ySpeed = 0; w.riding = '';
                         if (S.p) { S.p.falling = S.p.wasFalling = false; S.p.wasFallingSpeed = 0; S.p.wasFallingAndNotFalling = 0; S.p.suffocate = 0; S.p.jumpTimer = 0; }
                         S.mine = null; camSnap(); hud.dirty = true;
-                        say('[INFO] 👻 ' + tr('play_tp_ghost', 'Teleported to where {name} was when they left.').replace('{name}', gh.n));
+                        say('[INFO] 👻 ' + (gh.ghost ? tr('play_tp_ghost', 'Teleported to where {name} was when they left.') : tr('play_tp_lastspot', 'Teleported to the last place {name} was seen.')).replace('{name}', gh.n));
                         return;
                     }
                     const r = R[k];
@@ -5833,7 +5855,7 @@
     // comandos que siempre salen al abrir el chat (con la caja vacía)
     function playerTags() { const R = (S.mp && window.mbwMpPlay) ? window.mbwMpPlay.remotes || {} : {}; return Object.keys(R).filter(function (k) { return R[k] && R[k].name; }).map(function (k) { return '@' + R[k].name; }); }
     // 👻 los jugadores desconectados (sus fantasmas) también salen en /tp @...
-    function ghostTags() { const G = W().mbweOffline || {}, on = playerTags(); return Object.keys(G).map(function (k) { return G[k] && G[k].n ? '@' + G[k].n : null; }).filter(function (t) { return t && on.indexOf(t) < 0; }); }
+    function ghostTags() { const on = playerTags(); return offlineNames().map(function (n) { return '@' + n; }).filter(function (t) { return on.indexOf(t) < 0; }); }
     function quickCmds() {
         const l = ['/gamemode survival', '/gamemode creative', '/gamemode adventure', '/gamemode spectator', '/tp '];
         if (S.deathPos) l.unshift('/back');                                  // ↩ (después de morir)
