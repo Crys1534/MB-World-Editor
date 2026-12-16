@@ -277,9 +277,9 @@
     (function () { const sync = function () { const c = document.getElementById('play-vibrate-toggle'); if (c) { let v = true; try { v = localStorage.getItem(VIB_KEY) !== '0'; } catch (e) { /* nada */ } c.checked = v; } }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync(); })();
 
     // ------------------------------------------------------------------ objetos tirados en el suelo
-    function addDrop(id, x, y, count, dmg, extras) {
+    function addDrop(id, x, y, count, dmg, extras, vel) {
         if (!id || id === 'air' || id === 'na' || !(count > 0)) return;
-        const o = { id: String(id), n: count | 0, dmg: dmg || 0, ex: extras || {}, x: x, y: y, vx: migSpeed(4 * Math.random() - 2), vy: migSpeed(-4), age: 0, born: Date.now() };
+        const o = { id: String(id), n: count | 0, dmg: dmg || 0, ex: extras || {}, x: x, y: y, vx: vel ? vel.vx : migSpeed(4 * Math.random() - 2), vy: vel ? vel.vy : migSpeed(-4), age: 0, born: Date.now() };
         S.drops.push(o);
         // 🎮 multijugador: todos ven el objeto (con un número para saber cuál es) y cae igual en todas las pantallas
         if (S.mp && window.mbwMpPlay) { o.nid = window.mbwMpPlay.myId() + ':' + S.dropBase + ':' + (++S.dropSeq); mpSend({ tipo: 'juego_suelta', d: packDrop(o) }); }
@@ -2027,6 +2027,7 @@
             if (fg(f, g) === 'wr' || fg(f, g + 1) === 'wr' || a.burnsInLava != 1) d.onFire = 0;
             else { d.onFire--; if (d.onFire % FPS === 0 && fg(f, g) !== 'la' && fg(f, g + 1) !== 'la') hurtMob(id, 1, 'burning'); }   // ('burning' no vuelve a prender el fuego)
         }
+        { const burn = d.onFire > 0 ? 1 : 0; if ((c.mbweBurn | 0) !== burn) { if (burn) c.mbweBurn = 1; else delete c.mbweBurn; } }   // (🔥 lo ven también los demás jugadores)
         if (c.y > 10) { delete mbwom.mobs[id]; S.tmp.delete(id); }     // cayó al vacío
     }
     function mobAttack(id, c, a) {
@@ -2150,10 +2151,10 @@
     }
 
     // ------------------------------------------------------------------ picar y poner (Game.mineAndPlaceCode)
-    function mouseWorld() {
+    function mouseWorld(cx0, cy0) {
         const cv = document.getElementById('canvas');
         const r = cv.getBoundingClientRect();
-        let cx = S.mouse.x, cy = S.mouse.y;
+        let cx = cx0 == null ? S.mouse.x : cx0, cy = cy0 == null ? S.mouse.y : cy0;
         if (window.mbwAspect && window.mbwAspect.active && window.mbwAspect.mapClient) { const u = window.mbwAspect.mapClient(cx, cy); cx = u.x; cy = u.y; }
         const px = (cx - r.left) * (cv.width / r.width), py = cv.height - (cy - r.top) * (cv.height / r.height);
         return { x: camera.x + px / tileSize, y: camera.y + py / tileSize };   // y hacia ARRIBA (como el editor)
@@ -2441,6 +2442,26 @@
     window.mbwPlay.explode = function (x, y, r) { explode(x, y, r || 3, PLAYER_ID); };
     window.mbwPlay.runCommand = function (t) { runCommand(t); };                              // (lo usan las pruebas)
     window.mbwPlay.addDrop = function (id, x, y, n) { addDrop(id, x, y, n || 1, 0, {}); };
+    // 🎯 TIRAR UN OBJETO hacia donde está el cursor: más lejos entre más lejos esté el cursor, pero nunca más allá del alcance
+    //    del jugador (5 bloques). Sin mouse (celular) cae enfrente, como antes. (También lo usa el inventario: tirar fuera de la ventana.)
+    function tossDrop(id, n, dmg, ex, cx, cy) {
+        const w = W(), sx = Number(w.worldX), sy = -Number(w.worldY) + 1.2;   // (sale de la mano: y hacia ARRIBA)
+        let vel = null;
+        const mouseOk = cx != null || (S.mouseT && performance.now() - S.mouseT < 60000 && !S.touchOnly);
+        if (mouseOk) {
+            const m = mouseWorld(cx, cy);
+            let dx = m.x - sx, dy = m.y - sy; const d = Math.hypot(dx, dy);
+            if (d > REACH) { dx *= REACH / d; dy *= REACH / d; }
+            if (d > .3) {
+                const h = dy > 0 ? dy + .35 : .35;                           // (sube lo necesario para llegar a la altura del cursor)
+                vel = { vx: dx * 3, vy: -Math.sqrt(30 * h) };                // (con el roce, recorre vx / 3 bloques)
+                if (S.p) S.p.xScale = dx < 0 ? 1 : -1;
+            }
+        }
+        addDrop(id, vel ? sx : sx + (S.p.xScale < 0 ? 1.2 : -1.2), -sy, n, dmg, ex, vel);
+        if (S.drops.length) S.drops[S.drops.length - 1].age = -40;           // (que no lo recoja de inmediato)
+    }
+    window.mbwPlay.tossItem = function (id, n, dmg, ex, cx, cy) { if (!S.playing) return false; tossDrop(id, n || 1, dmg || 0, ex || {}, cx, cy); return true; };
     window.mbwPlay.dropItem = function (id, n, dmg, extras) { const w = W(); addDrop(id, w.worldX, w.worldY - 1, n || 1, dmg || 0, extras || {}); };   // (lo que no cabe al cerrar el crafteo)                  // (lo usan las pruebas)
     window.mbwPlay.openBox = function (x, y) { return openBox(x, y); };                                       // (lo usan las pruebas)
     // 🎮 ¿hay otro jugador bajo el mouse (y a la mano: 3.5 bloques)?
@@ -4763,6 +4784,32 @@
         }
     }
     window.mbwPlay.night = { tick: function () { tickNight(); }, burn: function () { sunBurn(); }, near: NIGHT_NEAR };
+    // 🔥 los mobs que se están quemando (con el sol, la lava o el fuego) llevan llamitas encima de la cabeza
+    function drawMobFire(c2) {
+        const im = window.images && window.images.blocks, T = (window.texturesMap || {}).fire;
+        if (!im || !im.complete || !im.naturalWidth || !T) return;
+        const ts = tileSize, now = performance.now();
+        for (const id in mbwom.mobs) {
+            const m = mbwom.mobs[id]; if (!m || m.dead > 0) continue;
+            const d = S.tmp.get(id); if (!((d && d.onFire > 0) || m.mbweBurn)) continue;
+            const b = mobBounds(id); if (!b) continue;
+            const cx = (b.l + b.r) / 2, top = -b.t;                          // (arriba de la cabeza: y hacia ARRIBA)
+            const sz = Math.max(.55, Math.min(1, (b.r - b.l) * 1.05));
+            for (let k = 0; k < 2; k++) {
+                const fl = Math.sin(now / (90 + k * 37) + k * 2 + id.length) * .06, w0 = sz * (k ? .7 : 1) * (1 + fl), h0 = w0 * (1.15 + fl * 2);
+                const x = (cx - camera.x + (k ? (b.r - b.l) * .28 * (id.charCodeAt(0) % 2 ? 1 : -1) : 0)) * ts, y = canvas.height - (top - .15 - camera.y) * ts;
+                c2.globalAlpha = k ? .8 : .95;
+                c2.drawImage(im, T.x, T.y, 16, 16, Math.round(x - w0 * ts / 2), Math.round(y - h0 * ts), Math.round(w0 * ts), Math.round(h0 * ts));
+            }
+            c2.globalAlpha = 1;
+        }
+    }
+    setInterval(function () {
+        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.afterMobs.__fire) return;
+        const o = X.afterMobs;
+        const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; c2.imageSmoothingEnabled = false; drawMobFire(c2); } catch (e) { /* nada */ } } return r; };
+        Object.keys(o).forEach(function (k) { nw[k] = o[k]; }); nw.__fire = true; X.afterMobs = nw;
+    }, 500);
     // 👻 Mobs lejanos que desaparecen (como en Minecraft): solo los que salieron de un spawner jugando (los que pusiste en el editor
     // NUNCA desaparecen), y no si tienen nombre o están domesticados. A más de 64 bloques de todos los jugadores: se van ya;
     // entre 32 y 64: poco a poco (1 de cada 800 por paso). Así no se juntan cientos de mobs lejos que nadie ve.
@@ -6148,7 +6195,7 @@
         if (e.code === 'KeyC' && w.gamemode == 1 && !(w.dead > 0) && !e.repeat) { pickBlock(); return; }   // 🎯 (creativo) C: copiar el bloque del mouse a la casilla seleccionada
         if (e.code === 'KeyQ' && !(w.dead > 0)) {                    // tirar el objeto
             const it = selItem();
-            if (it) { addDrop(it[0], w.worldX + (S.p.xScale < 0 ? 1.2 : -1.2), w.worldY - 1.2, 1, it[2], it[3]); S.drops[S.drops.length - 1].age = -40; reduceSelected(1); }
+            if (it) { tossDrop(it[0], 1, it[2], it[3]); reduceSelected(1); }
         }
         e.preventDefault(); e.stopImmediatePropagation();
     }

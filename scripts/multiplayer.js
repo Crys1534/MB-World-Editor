@@ -1507,6 +1507,7 @@ function refreshAllSocialUI() {
         if (content) renderServerInvites(content);
     }
     if (typeof window.refreshSocialBadges === 'function') window.refreshSocialBadges();
+    if (window.refreshSocialPop) window.refreshSocialPop();
 }
 
 // (El menú "⋮" de la cabecera del chat vive ahora en scripts/chat.js)
@@ -1571,12 +1572,12 @@ window.openMpSidebar = function(mode) {
             if (sidebar) sidebar.style.display = 'flex';
 
             if (mode === 'friends') {
-                if (title) title.innerText = '👥 Solicitudes de amistad';
+                if (title) title.innerText = '👥 ' + tmsg('soc_friend_requests', 'Friend requests');
                 if (content && typeof renderFriendRequests === 'function') renderFriendRequests(content);
                 const badgeFriends = document.getElementById('badge-friends');
                 if (badgeFriends) badgeFriends.style.display = 'none'; 
             } else if (mode === 'invites') {
-                if (title) title.innerText = '🔔 Invitaciones';
+                if (title) title.innerText = '🔔 ' + tmsg('soc_notifications', 'Notifications');
                 if (content && typeof renderServerInvites === 'function') renderServerInvites(content);
                 const badgeInv = document.getElementById('badge-invites');
                 if (badgeInv) badgeInv.style.display = 'none';
@@ -1829,6 +1830,7 @@ window.startFriendListeners = function() {
 
     database.ref('friend_requests/' + myUID).on('value', (snapshot) => {
         setBadge('badge-friends', countRequests(snapshot.val()));
+        if (window.refreshSocialPop) window.refreshSocialPop('friends');   // (la ventanita de 👥, si está abierta)
         if (typeof currentSidebarMode !== 'undefined' && currentSidebarMode === 'friends') {
             const content = document.getElementById('sidebar-content');
             if (content) renderFriendRequests(content);
@@ -1862,6 +1864,7 @@ window.startFriendListeners = function() {
 
     database.ref('server_invites/' + myUID).on('value', (snapshot) => {
         setBadge('badge-invites', countInvites(snapshot.val()));
+        if (window.refreshSocialPop) window.refreshSocialPop('invites');   // (la ventanita de 🔔, si está abierta)
         if (typeof currentSidebarMode !== 'undefined' && currentSidebarMode === 'invites') {
             const content = document.getElementById('sidebar-content');
             if (content) renderServerInvites(content);
@@ -1874,15 +1877,19 @@ window.startFriendListeners = function() {
         if (window.isBlocked(snapshot.key)) return;
         const inv = snapshot.val();
         if (window.mbSfx) window.mbSfx.notif('scavengerOtherFindItem'); else if (typeof audioManager !== 'undefined') audioManager.playTone(800, 'sine', 0.1, 0.3); 
-        showDesktopNotification("🎮 " + inv.hostName + " invited you", "Map: " + inv.mapName, inv.hostPfp, () => {
-            if (typeof openFileMenu === 'function') openFileMenu('multiplayer');
-            setTimeout(() => { openMpSidebar('invites'); }, 100);
+        showDesktopNotification("🎮 " + tmsg('soc_invited_you', '{name} invited you', { name: String(inv.hostName || 'Player') }), tmsg('soc_invited_to', 'Invited you to: {map}', { map: String(inv.mapName || '?') }), inv.hostPfp, () => {
+            window.openSocialPop('invites', document.querySelector('[data-social-btn="invites"]'));
         });
     };
     database.ref('server_invites/' + myUID).on('child_added', handleNewInvite);
     database.ref('server_invites/' + myUID).on('child_changed', handleNewInvite);
 
+    // (cuántos no leídos tenía cada chat la última vez: solo se avisa si SUBIÓ — antes cualquier cambio del registro,
+    //  como un aviso del sistema o la hora, volvía a sonar y a mostrar el globito)
+    const lastUnread = {};
     const handleNewMessage = (snapshot) => {
+        const chat0 = snapshot.val() || {}, prevU = lastUnread[snapshot.key] || 0;
+        lastUnread[snapshot.key] = Number(chat0.unreadCount) || 0;
         if (isInitialLoad) return; 
         if (window.isBlocked(snapshot.key)) return;
         const chat = snapshot.val();
@@ -1908,7 +1915,7 @@ window.startFriendListeners = function() {
         // Chat silenciado: sin sonido ni aviso emergente (el contador sí se ve en la lista)
         if (window.isChatMuted && window.isChatMuted(snapshot.key)) return;
 
-        if (chat.unreadCount && chat.unreadCount > 0 && !isLookingAtThisChat) {
+        if (chat.unreadCount && chat.unreadCount > prevU && !isLookingAtThisChat) {
             if (window.mbSfx) window.mbSfx.notif('scavengerChat'); else if (typeof audioManager !== 'undefined') audioManager.playTone(600, 'sine', 0.1, 0.2);
             // Al tocar el aviso: el mini chat flotante (o el chat grande si el menú Multiplayer ya está abierto)
             const openThisChat = () => { openChatSmart(snapshot.key, info.name, info.pfp); };
@@ -1930,9 +1937,8 @@ window.startFriendListeners = function() {
         const req = snapshot.val();
         if (req.status) return; 
         if (window.mbSfx) window.mbSfx.notif('scavengerOtherFindItem'); else if (typeof audioManager !== 'undefined') audioManager.playTone(800, 'sine', 0.1, 0.3);
-        showDesktopNotification("👥 Friend Request", req.username + " added you.", req.pfp, () => {
-            if (typeof openFileMenu === 'function') openFileMenu('multiplayer');
-            setTimeout(() => { openMpSidebar('friends'); }, 100);
+        showDesktopNotification("👥 " + tmsg('soc_friend_request', 'Friend request'), tmsg('soc_added_you', '{name} wants to be your friend.', { name: String(req.username || 'Player') }), req.pfp, () => {
+            window.openSocialPop('friends', document.querySelector('[data-social-btn="friends"]'));
         });
     };
     database.ref('friend_requests/' + myUID).on('child_added', handleNewFriendReq);

@@ -27,13 +27,14 @@ window.showDesktopNotification = function(title, body, icon, onClickCallback) {
         font-family: 'Pixeltype', Arial, sans-serif; cursor: pointer;
         transition: right 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     `;
-    toast.innerHTML = `
-        <div style="width: 45px; height: 45px; border-radius: 50%; background-image: url('${icon}'); background-size: cover; background-position: center; flex-shrink: 0; border: 2px solid white;"></div>
-        <div style="flex: 1; overflow: hidden;">
-            <div style="font-size: 26px; font-weight: bold; color: #9b59b6; margin-bottom: 2px; text-shadow: 1px 1px 0 #000;">${title}</div>
-            <div style="font-size: 18px; color: #ecf0f1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${body}</div>
-        </div>
-    `;
+    // (con textContent: un nombre de usuario con < o comillas ya no se puede colar como HTML en el aviso)
+    const pic = document.createElement('div');
+    pic.style.cssText = 'width: 45px; height: 45px; border-radius: 50%; background-size: cover; background-position: center; flex-shrink: 0; border: 2px solid white;';
+    pic.style.backgroundImage = 'url("' + String(icon || 'assets/default pfp.png').replace(/["\\\n]/g, '') + '")';
+    const txt = document.createElement('div'); txt.style.cssText = 'flex: 1; overflow: hidden;';
+    const t1 = document.createElement('div'); t1.style.cssText = 'font-size: 26px; font-weight: bold; color: #9b59b6; margin-bottom: 2px; text-shadow: 1px 1px 0 #000;'; t1.textContent = String(title == null ? '' : title);
+    const t2 = document.createElement('div'); t2.style.cssText = 'font-size: 18px; color: #ecf0f1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'; t2.textContent = String(body == null ? '' : body);
+    txt.appendChild(t1); txt.appendChild(t2); toast.appendChild(pic); toast.appendChild(txt);
     toast.onclick = () => {
         if(onClickCallback) onClickCallback();
         toast.style.right = '-400px';
@@ -45,10 +46,8 @@ window.showDesktopNotification = function(title, body, icon, onClickCallback) {
 };
 
 // Aviso corto para acciones sociales ("Solicitud enviada", "Bloqueado"...).
-// Escapa el texto por si trae un nombre de usuario.
 window.mpToast = function(title, body, icon) {
-    const esc = window.escapeHTML || function(x) { return x; };
-    window.showDesktopNotification(esc(title), esc(body), icon || 'assets/default pfp.png');
+    window.showDesktopNotification(title, body, icon || 'assets/default pfp.png');   // (el aviso ya pone el texto como texto)
 };
 
 // ==========================================
@@ -299,120 +298,150 @@ window.mbwMpTab = function (tab) {
     document.querySelectorAll('#mp-tabs .mp-tab').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-mptab') === tab));
 };
 
+// ==========================================
+// 🔔 NOTIFICACIONES (invitaciones a servidores) y 👥 SOLICITUDES DE AMISTAD
+// Se pintan con elementos de verdad (nada de onclick="..." armado con texto: un nombre o una sala con comillas
+// rompía el botón), con textos traducidos y "hace cuánto". Se ven en una ventanita que se abre encima de cualquier
+// pestaña (window.openSocialPop), sin cambiarte a Multiplayer.
+// ==========================================
+const socT = (k, fb, v) => (typeof tmsg === 'function' ? tmsg(k, fb, v) : fb);
+function socAgo(ts) {
+    const t = Number(ts) || 0; if (!t) return '';
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return socT('soc_ago_now', 'just now');
+    if (s < 3600) return socT('soc_ago_min', '{n} min ago', { n: Math.floor(s / 60) });
+    if (s < 86400) return socT('soc_ago_h', '{n} h ago', { n: Math.floor(s / 3600) });
+    return socT('soc_ago_d', '{n} d ago', { n: Math.floor(s / 86400) });
+}
+function socEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function socBtn(label, kind, onClick, title) { const b = socEl('button', 'soc-btn soc-' + kind, label); b.type = 'button'; if (title) b.title = title; b.onclick = (e) => { e.stopPropagation(); onClick(b); }; return b; }
+function socPfp(url) { const d = socEl('div', 'soc-pfp'); d.style.backgroundImage = 'url("' + String(window.isRealPfp && window.isRealPfp(url) ? url : 'assets/default pfp.png').replace(/["\\\n]/g, '') + '")'; return d; }
+function socEmpty(container, text) { container.appendChild(socEl('div', 'soc-empty', text)); }
+const SOC_OLD = 3 * 24 * 60 * 60 * 1000;                       // (una invitación de hace más de 3 días: la sala ya cerró casi seguro)
+
 window.renderServerInvites = function(container) {
-    const myUID = localStorage.getItem('mbw_uid');
-    database.ref('server_invites/' + myUID).once('value', (snapshot) => {
-        const invites = snapshot.val();
-        container.innerHTML = '';
-        const visibleInvites = invites ? Object.keys(invites).filter(k => !window.isBlocked(k)) : [];
-        if (visibleInvites.length === 0) { container.innerHTML = '<p style="color: var(--dc-text-muted, #bdc3c7); text-align: center; font-size: 24px;">No notifications yet.</p>'; return; }
-
-        const E = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        visibleInvites.reverse().forEach(senderUid => {
-            const inv0 = invites[senderUid] || {};
-            const inv = { hostPfp: E(inv0.hostPfp), hostName: E(inv0.hostName), mapName: E(inv0.mapName), roomId: E(inv0.roomId), slot: /^slot\d$/.test(String(inv0.slot || '')) ? inv0.slot : '' };
-            senderUid = E(senderUid);
-            container.innerHTML += `
-                <div style="background: var(--dc-bg-tertiary, rgba(0,0,0,0.2)); padding: 10px; display: flex; align-items: center; gap: 10px; border-radius: 4px; border-left: 3px solid var(--dc-brand, #9b59b6);">
-                    <div style="width: 40px; height: 40px; border-radius: 50%; background-image: url('${inv.hostPfp}'); background-size: cover; background-position: center; border: 2px solid white;"></div>
-                    <div style="flex: 1; overflow: hidden;">
-                        <div style="color: var(--dc-text-strong, white); font-size: 24px; font-weight: bold; margin-bottom: 2px;">${inv.hostName}</div>
-                        <div style="color: var(--dc-text-muted, #bdc3c7); font-size: 16px; font-family: Arial; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px;">Map: ${inv.mapName}</div>
-                        <div style="display: flex; gap: 5px;">
-                            <button onclick="acceptServerInvite('${inv.roomId}', '${senderUid}', '${inv.slot}')" style="background: var(--dc-brand, #9b59b6); color: var(--dc-on-brand, white); border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;">Join</button>
-                            <button onclick="declineServerInvite('${senderUid}'); openMpSidebar('invites');" style="background: #7f8c8d; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;">X</button>
-                        </div>
-                    </div>
-                </div>
-            `;
-        });
-    });
-};
-
-window.renderFriendRequests = function(container) {
-    const myUID = localStorage.getItem('mbw_uid');
-    database.ref('friend_requests/' + myUID).once('value', (snapshot) => {
-        const requests = snapshot.val();
-        container.innerHTML = '';
-
-        // La gente bloqueada no aparece aquí
-        const senders = requests ? Object.keys(requests).filter(id => !window.isBlocked(id)).reverse() : [];
-        if (senders.length === 0) {
-            container.innerHTML = '<p style="color: var(--dc-text-muted, #bdc3c7); text-align: center; font-size: 24px;">No friend requests.</p>';
-        }
-
-        const makeBtn = (label, bg, onClick) => {
-            const b = document.createElement('button');
-            b.textContent = label;
-            b.style.cssText = `background: ${bg}; color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 20px;`;
-            b.onclick = onClick;
-            return b;
-        };
-
-        let pendingCount = 0;
-        senders.forEach(senderUid => {
-            const req = requests[senderUid] || {};
-
-            const card = document.createElement('div');
-            card.style.cssText = `background: var(--dc-bg-tertiary, rgba(0,0,0,0.2)); padding: 10px; display: flex; align-items: center; gap: 10px; border-radius: 4px; border-left: 3px solid ${req.status ? 'var(--dc-text-muted, #7f8c8d)' : 'var(--dc-yellow, #f1c40f)'};`;
-
-            const pfp = document.createElement('div');
-            pfp.style.cssText = 'width: 40px; height: 40px; border-radius: 50%; background-size: cover; background-position: center; border: 2px solid white;';
-            pfp.style.backgroundImage = `url("${window.isRealPfp(req.pfp) ? req.pfp : 'assets/default pfp.png'}")`;
-
-            const info = document.createElement('div');
-            info.style.flex = '1';
-            const nameEl = document.createElement('div');
-            nameEl.style.cssText = 'color: var(--dc-text-strong, white); font-size: 26px;';
-            nameEl.textContent = req.username || 'Unknown User';
-            const row = document.createElement('div');
-            row.style.cssText = 'display: flex; gap: 5px; margin-top: 5px;';
-
-            if (req.status === 'accepted') {
-                row.innerHTML = '<span style="color: var(--dc-green-fg, #2ecc71); font-size: 20px;">✔️ Accepted</span>';
-            } else if (req.status === 'rejected') {
-                row.innerHTML = '<span style="color: var(--dc-red-fg, #e74c3c); font-size: 20px;">❌ Denied</span>';
-            } else {
-                pendingCount++;
-                // (la lista se vuelve a dibujar sola cuando Firebase confirma el cambio)
-                row.appendChild(makeBtn('Accept', '#2ecc71', () => window.acceptFriendRequest(senderUid)));
-                row.appendChild(makeBtn('Decline', '#e74c3c', () => window.declineFriendRequest(senderUid)));
-                const blockBtn = makeBtn('🚫', '#7f8c8d', () => window.blockUser(senderUid, req.username));
-                blockBtn.title = 'Bloquear';
-                row.appendChild(blockBtn);
-            }
-
-            info.appendChild(nameEl);
+    const myUID = localStorage.getItem('mbw_uid'); if (!container || !myUID || typeof database === 'undefined') return;
+    const token = container.__socTok = (container.__socTok || 0) + 1;    // (si se vuelve a pintar antes de que llegue, gana el último)
+    database.ref('server_invites/' + myUID).once('value').then((snapshot) => {
+        if (container.__socTok !== token) return;
+        const invites = snapshot.val() || {};
+        container.textContent = '';
+        const ids = Object.keys(invites).filter(k => !window.isBlocked(k)).sort((a, b) => (Number(invites[b].timestamp) || 0) - (Number(invites[a].timestamp) || 0));
+        if (!ids.length) { socEmpty(container, socT('soc_no_invites', 'No notifications yet.')); return; }
+        ids.forEach(senderUid => {
+            const inv = invites[senderUid] || {};
+            const old = inv.timestamp && Date.now() - Number(inv.timestamp) > SOC_OLD;
+            const card = socEl('div', 'soc-card soc-invite' + (old ? ' is-old' : ''));
+            card.appendChild(socPfp(inv.hostPfp));
+            const info = socEl('div', 'soc-info');
+            const top = socEl('div', 'soc-top');
+            top.appendChild(socEl('span', 'soc-name', String(inv.hostName || 'Player').slice(0, 40)));
+            if (inv.timestamp) top.appendChild(socEl('span', 'soc-time', socAgo(inv.timestamp)));
+            info.appendChild(top);
+            info.appendChild(socEl('div', 'soc-sub', socT('soc_invited_to', 'Invited you to: {map}', { map: String(inv.mapName || '?').slice(0, 60) })));
+            if (old) info.appendChild(socEl('div', 'soc-note', socT('soc_old_invite', 'Old invitation: the server may be closed.')));
+            const row = socEl('div', 'soc-actions');
+            const slot = /^slot\d$/.test(String(inv.slot || '')) ? inv.slot : '';
+            row.appendChild(socBtn(socT('soc_join', 'Join'), 'go', () => { window.closeSocialPop(); window.acceptServerInvite(String(inv.roomId || ''), senderUid, slot); }));
+            row.appendChild(socBtn(socT('soc_dismiss', 'Dismiss'), 'no', () => { window.declineServerInvite(senderUid); card.remove(); if (!container.querySelector('.soc-card')) socEmpty(container, socT('soc_no_invites', 'No notifications yet.')); }));
             info.appendChild(row);
-            card.appendChild(pfp);
             card.appendChild(info);
             container.appendChild(card);
         });
+    }).catch((e) => console.warn('invites', e));
+};
 
-        // ---- Sección de bloqueados (para poder desbloquear) ----
-        const blockedMap = window.getBlockedMap();
-        const blockedIds = Object.keys(blockedMap);
-        if (blockedIds.length > 0) {
-            const title = document.createElement('div');
-            title.style.cssText = 'color: var(--dc-text-muted, #bdc3c7); font-size: 22px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dc-divider, #1a252f);';
-            title.textContent = '🚫 Bloqueados';
-            container.appendChild(title);
-
-            blockedIds.forEach(uid => {
-                const row = document.createElement('div');
-                row.style.cssText = 'background: var(--dc-bg-tertiary, rgba(0,0,0,0.2)); padding: 8px 10px; display: flex; align-items: center; gap: 10px; border-radius: 4px; border-left: 3px solid var(--dc-red, #e74c3c);';
-                const nm = document.createElement('div');
-                nm.style.cssText = 'flex: 1; color: var(--dc-text-strong, white); font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
-                nm.textContent = blockedMap[uid] || 'Usuario';
-                row.appendChild(nm);
-                row.appendChild(makeBtn('Desbloquear', '#7f8c8d', () => window.unblockUser(uid)));
-                container.appendChild(row);
-            });
+window.renderFriendRequests = function(container) {
+    const myUID = localStorage.getItem('mbw_uid'); if (!container || !myUID || typeof database === 'undefined') return;
+    const token = container.__socTok = (container.__socTok || 0) + 1;
+    database.ref('friend_requests/' + myUID).once('value').then((snapshot) => {
+        if (container.__socTok !== token) return;
+        const requests = snapshot.val() || {};
+        container.textContent = '';
+        const t = (r) => Number(r && (r.timestamp || r.rejectedAt)) || 0;
+        const senders = Object.keys(requests).filter(id => !window.isBlocked(id)).sort((a, b) => (!!requests[a].status - !!requests[b].status) || (t(requests[b]) - t(requests[a])));
+        const pending = senders.filter(id => !requests[id].status), done = senders.filter(id => requests[id].status);
+        if (!pending.length) socEmpty(container, socT('soc_no_requests', 'No friend requests.'));
+        const card = (senderUid) => {
+            const req = requests[senderUid] || {};
+            const c = socEl('div', 'soc-card soc-req' + (req.status ? ' is-done' : ''));
+            c.appendChild(socPfp(req.pfp));
+            const info = socEl('div', 'soc-info');
+            const top = socEl('div', 'soc-top');
+            top.appendChild(socEl('span', 'soc-name', String(req.username || 'Player').slice(0, 40)));
+            if (t(req)) top.appendChild(socEl('span', 'soc-time', socAgo(t(req))));
+            info.appendChild(top);
+            const row = socEl('div', 'soc-actions');
+            if (req.status === 'accepted') row.appendChild(socEl('span', 'soc-state ok', '✔ ' + socT('soc_accepted', 'Accepted')));
+            else if (req.status === 'rejected') row.appendChild(socEl('span', 'soc-state no', '✖ ' + socT('soc_declined', 'Declined')));
+            else {
+                info.appendChild(socEl('div', 'soc-sub', socT('soc_wants_friend', 'Wants to be your friend')));
+                // (se vuelve a pintar sola cuando Firebase confirma el cambio)
+                row.appendChild(socBtn(socT('soc_accept', 'Accept'), 'go', (b) => { b.disabled = true; window.acceptFriendRequest(senderUid); }));
+                row.appendChild(socBtn(socT('soc_decline', 'Decline'), 'no', (b) => { b.disabled = true; window.declineFriendRequest(senderUid); }));
+                row.appendChild(socBtn('🚫', 'block', () => window.blockUser(senderUid, req.username), socT('soc_block', 'Block')));
+            }
+            info.appendChild(row);
+            c.appendChild(info);
+            return c;
+        };
+        pending.forEach(id => container.appendChild(card(id)));
+        if (done.length) {
+            const det = socEl('details', 'soc-sec');
+            det.appendChild(socEl('summary', null, socT('soc_answered', 'Answered ({n})', { n: done.length })));
+            done.forEach(id => det.appendChild(card(id)));
+            container.appendChild(det);
         }
-
+        // ---- los bloqueados (para poder desbloquear) ----
+        const blockedMap = window.getBlockedMap ? window.getBlockedMap() : {};
+        const blockedIds = Object.keys(blockedMap);
+        if (blockedIds.length) {
+            const det = socEl('details', 'soc-sec');
+            det.appendChild(socEl('summary', null, '🚫 ' + socT('soc_blocked', 'Blocked ({n})', { n: blockedIds.length })));
+            blockedIds.forEach(uid => {
+                const r = socEl('div', 'soc-card soc-blocked');
+                r.appendChild(socEl('span', 'soc-name', String(blockedMap[uid] || 'Player').slice(0, 40)));
+                r.appendChild(socBtn(socT('soc_unblock', 'Unblock'), 'mute', () => window.unblockUser(uid)));
+                det.appendChild(r);
+            });
+            container.appendChild(det);
+        }
         const badge = document.getElementById('badge-friends');
-        if (badge) { badge.innerText = pendingCount; badge.style.display = pendingCount > 0 ? 'block' : 'none'; }
-    });
+        if (badge) { badge.innerText = pending.length; badge.style.display = pending.length > 0 ? 'block' : 'none'; }
+    }).catch((e) => console.warn('friend requests', e));
+};
+
+// 🪟 la ventanita de 🔔 / 👥: se abre debajo del ícono, encima de la pestaña que tengas abierta (no te cambia a Multiplayer)
+window.socialPopMode = '';
+window.openSocialPop = function (mode, anchor) {
+    let pop = document.getElementById('social-pop');
+    if (pop && window.socialPopMode === mode) { window.closeSocialPop(); return; }   // (tocar el mismo ícono lo cierra)
+    if (!pop) {
+        pop = socEl('div', 'social-pop'); pop.id = 'social-pop'; pop.setAttribute('role', 'dialog');
+        const head = socEl('div', 'social-pop-head');
+        head.appendChild(socEl('span', 'social-pop-title'));
+        const x = socBtn('✕', 'x', () => window.closeSocialPop(), socT('soc_close', 'Close')); head.appendChild(x);
+        pop.appendChild(head);
+        const body = socEl('div', 'social-pop-body'); body.id = 'social-pop-body'; pop.appendChild(body);
+        document.body.appendChild(pop);
+        document.addEventListener('pointerdown', (e) => { const p = document.getElementById('social-pop'); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('[data-social-btn]'))) window.closeSocialPop(); }, true);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('social-pop')) window.closeSocialPop(); });
+    }
+    window.socialPopMode = mode;
+    pop.querySelector('.social-pop-title').textContent = mode === 'friends' ? '👥 ' + socT('soc_friend_requests', 'Friend requests') : '🔔 ' + socT('soc_notifications', 'Notifications');
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { bottom: 56, right: window.innerWidth - 20 };
+    pop.style.top = Math.round(r.bottom + 8) + 'px';
+    pop.style.right = Math.max(8, Math.round(window.innerWidth - r.right - 12)) + 'px';
+    pop.style.display = 'flex';
+    window.refreshSocialPop();
+    const badge = document.getElementById(mode === 'friends' ? 'badge-friends' : 'badge-invites');
+    if (badge && mode === 'invites') badge.style.display = 'none';
+};
+window.closeSocialPop = function () { const p = document.getElementById('social-pop'); if (p) p.remove(); window.socialPopMode = ''; };
+window.refreshSocialPop = function (only) {
+    const body = document.getElementById('social-pop-body'), m = window.socialPopMode;
+    if (!body || !m || (only && only !== m)) return;
+    if (m === 'friends') window.renderFriendRequests(body); else window.renderServerInvites(body);
 };
 
 // (La lista de chats -window.renderChatList- vive ahora en scripts/chat.js)

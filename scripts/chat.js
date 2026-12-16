@@ -993,7 +993,7 @@ function dmOnAdded(token, snap) {
     dmUpdatePill();
 
     if (!isMe) {
-        if (dmViewActive() && !window.isChatMuted(currentChatPartner && currentChatPartner.uid) && typeof audioManager !== 'undefined') {
+        if (!msg.system && dmViewActive() && !window.isChatMuted(currentChatPartner && currentChatPartner.uid) && typeof audioManager !== 'undefined') {   // (🤖 los avisos del sistema no suenan)
             if (window.mbSfx) window.mbSfx.notif('scavengerChat'); else audioManager.playTone(600, 'sine', 0.05, 0.1);
         }
         window.dmMarkRead();
@@ -2410,12 +2410,13 @@ document.addEventListener('click', (e) => {
     window.mbwGroupInfo = groupInfo;
 
     // la fila del grupo en la lista de chats de cada miembro (sube los "sin leer" de los demás)
-    function touchLists(gid, name, last, skipMe, pfp) {
+    //    (quiet: un aviso del sistema —alguien entró, se fue…—: se ve en el chat, pero no suma "no leídos" ni avisa a nadie)
+    function touchLists(gid, name, last, skipMe, pfp, quiet) {
         const d = db(), uid = me(); if (!d) return Promise.resolve();
         return members(gid).then(function (m) {
             Object.keys(m).forEach(function (u) {
                 const rec = { isGroup: true, name: String(name || 'Group'), pfp: okPfp(pfp) ? pfp : GROUP_PFP, lastMsg: String(last || '').slice(0, 120), timestamp: TS() };
-                rec.unreadCount = (u === uid && skipMe !== false) ? 0 : INC(1);
+                if (!quiet) rec.unreadCount = (u === uid && skipMe !== false) ? 0 : INC(1);
                 d.ref('user_chats/' + u + '/' + gid).update(rec).catch(function () { /* nada */ });
             });
         });
@@ -2436,7 +2437,7 @@ document.addEventListener('click', (e) => {
         const msg = { sender: 'system', senderName: 'System', system: true, kind: kind, text: String(text || ''), timestamp: TS(), status: 'sent' };
         if (data) msg.data = data;
         d.ref('private_chats/' + gid).push(msg);
-        groupInfo(gid).then(function (g) { touchLists(gid, g && g.name, text, false, g && g.pfp); });
+        groupInfo(gid).then(function (g) { touchLists(gid, g && g.name, text, false, g && g.pfp, true); });
     }
     window.mbwGroupSystem = systemMsg;
     // el texto de un mensaje del sistema, en el idioma de quien lo lee

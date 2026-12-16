@@ -1085,6 +1085,27 @@
   refreshCursor();
   renderAll();
  }
+ // 🎯 (modo jugar) con algo en el cursor, hacer clic FUERA de la ventana lo tira hacia ese punto, como en Minecraft:
+ //    clic izquierdo = toda la pila · clic derecho = uno. Llega más lejos entre más lejos esté el clic (hasta el alcance del jugador).
+ function tossOutside(e) {
+  if (!heldItem || !st.open || !document.body.classList.contains('mbw-playing') || !window.mbwPlay || typeof window.mbwPlay.tossItem !== 'function') return;
+  const m = $('inventory-modal'); if (!m || m.style.display !== 'block') return;
+  const t = e.target;
+  if (!t || !t.closest || t.closest('#inventory-modal-content, #pinv-float, .pinv-float, .mbw-dur-pop')) return;
+  if (!(t === m || m.contains(t) || t.closest('#canvas-container'))) return;
+  const held = fromHeld(heldItem); if (!held) return;
+  const n = e.button === 2 ? 1 : held.qty;
+  if (!window.mbwPlay.tossItem(held.id, n, held.dmg || 0, held.extras || {}, e.clientX, e.clientY)) return;
+  e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+  if (n >= held.qty) heldItem = null; else heldItem.count = held.qty - n;
+  tossT = performance.now();
+  refreshCursor(); renderAll();
+ }
+ let tossT = 0;
+ document.addEventListener('pointerdown', tossOutside, true);
+ document.addEventListener('click', function (e) { if (performance.now() - tossT < 600) { e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } }, true);   // (tirar no cierra la ventana)
+ document.addEventListener('contextmenu', function (e) { if (heldItem && st.open && document.body.classList.contains('mbw-playing') && e.target && e.target.closest && !e.target.closest('#inventory-modal-content, #pinv-float') && e.target.closest('#inventory-modal')) e.preventDefault(); }, true);
+
  window.playerInvDragTest = function (addrs, button) {              // (lo usan las pruebas: reparte como si se arrastrara)
   if (!heldItem) return false;
   drag = { btn: button || 0, touch: false, slots: addrs.slice(), els: [], id: -7 }; ctxFired = false;

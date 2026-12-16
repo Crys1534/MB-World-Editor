@@ -4100,9 +4100,11 @@ body.is-touch #mbw-play-hud .ph-cmds.ph-side { right: calc(50% + 178px); }
 .sg-grid { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 6px; }
 .sg-grid-empty { grid-column: 1 / -1; padding: 50px 10px; text-align: center; font-size: 13px; color: #fff; text-shadow: 1px 1px 0 #333; background: rgba(0,0,0,.12); }
 .sg-card { position: relative; min-width: 0; padding: 0; cursor: pointer; overflow: hidden; background: #000; border: 3px solid; border-color: #373737 #d8d8d8 #d8d8d8 #373737; }
-.sg-stage { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: flex-end; justify-content: center; overflow: hidden;
-    background: linear-gradient(to bottom, var(--sg-sky1) 0%, var(--sg-sky2) 82%, var(--sg-grass) 82%, var(--sg-grass) 87%, var(--sg-grass2) 87%, var(--sg-grass2) 89%, var(--sg-dirt) 89%); }
-.sg-thumb { width: 40%; height: auto; aspect-ratio: 16 / 22; margin-bottom: 18%; image-rendering: pixelated; flex: none; transition: transform .12s; }
+.sg-stage { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; background: #7385B9; }
+/* (cada tarjeta como el probador: el cielo del juego, los árboles del fondo borrosos y un bloque de pasto de verdad) */
+.sg-stage::before { content: ''; position: absolute; left: -4px; right: -4px; top: 42%; height: 100%; z-index: 0; background: url('assets/overworld-bg.png') left top / auto 100% repeat-x; filter: blur(1.2px); pointer-events: none; }
+.sg-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 24%; z-index: 1; background: var(--sg-tile, linear-gradient(#5fa041 0 20%, #8a6142 20%)) left top / 40% auto repeat-x; image-rendering: pixelated; pointer-events: none; }
+.sg-thumb { position: relative; z-index: 2; width: 40%; height: auto; aspect-ratio: 16 / 22; margin-bottom: 24%; image-rendering: pixelated; flex: none; transition: transform .12s; }
 .sg-card:hover .sg-thumb { transform: translateY(-4%); }
 .sg-card:hover { border-color: #fff #fff #fff #fff; }
 .sg-card.sel { border-color: var(--sg-gold); box-shadow: 0 0 0 2px #7a5c00; }
@@ -4124,11 +4126,11 @@ body.is-touch .sg-fav { opacity: 1; }
 
 /* 🧍 el probador */
 .sg-preview { flex: 0 0 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 0; overflow-y: auto; background: #b3b3b3; border-right: 3px solid #555; box-shadow: inset -3px 0 0 #d6d6d6; }
-.sg-pv-stage { position: relative; flex: none; height: 250px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; border: 3px solid; border-color: #373737 #fff #fff #373737; background: #7385B9; }
+.sg-pv-stage { position: relative; flex: none; height: 270px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; border: 3px solid; border-color: #373737 #fff #fff #373737; background: #7385B9; }
 /* el fondo del modo jugar (cerros y árboles de assets/overworld-bg.png), borroso y lejos, sobre el cielo azul del juego */
-.sg-pv-bg { position: absolute; inset: -6px; z-index: 0; background: url('assets/overworld-bg.png') left -40px top 112px / auto 300px repeat-x; filter: blur(2px); }
-.sg-pv-ground { position: absolute; left: 0; bottom: 0; z-index: 1; width: 100%; height: auto; image-rendering: pixelated; }
-.sg-pv-cv { position: relative; z-index: 2; width: 136px; height: 187px; margin-bottom: 45px; image-rendering: pixelated; }
+.sg-pv-bg { position: absolute; inset: -6px; z-index: 0; background: url('assets/overworld-bg.png') left -40px top 74px / auto 330px repeat-x; filter: blur(2px); }
+.sg-pv-ground { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 96px; background: var(--sg-tile, linear-gradient(#5fa041 0 20%, #8a6142 20%)) -10px top / 80px auto repeat-x; image-rendering: pixelated; }   /* (bloques de 80 px: del ancho de la skin) */
+.sg-pv-cv { position: relative; z-index: 2; width: 80px; height: 110px; margin-bottom: 96px; image-rendering: pixelated; }
 .sg-preview > * { flex-shrink: 0; }
 .sg-pv-stage.empty { align-items: center; }
 .sg-pv-empty { position: relative; z-index: 2; margin-bottom: 45px; padding: 0 24px; text-align: center; font: 22px/1.1 'Pixeltype', monospace; color: #fff; text-shadow: 2px 2px 0 #4a6da8; }
@@ -4151,8 +4153,8 @@ body.is-touch .sg-fav { opacity: 1; }
 
 /* ▦ compacta (6 por fila) · ▣ grandes (4) · ▤ muro (8, sin probador al costado: la skin elegida sale en una barra abajo) */
 .sg-window.sg-lay-big .sg-stage { aspect-ratio: 4 / 5; }
-.sg-window.sg-lay-big .sg-thumb { width: 46%; margin-bottom: 20%; }
-.sg-window.sg-lay-big .sg-stage { background: linear-gradient(to bottom, var(--sg-sky1) 0%, var(--sg-sky2) 82%, var(--sg-grass) 82%, var(--sg-grass) 86%, var(--sg-grass2) 86%, var(--sg-grass2) 88%, var(--sg-dirt) 88%); }
+.sg-window.sg-lay-big .sg-thumb { width: 40%; margin-bottom: 30%; }
+.sg-window.sg-lay-big .sg-stage::before { top: 48%; height: 80%; }
 .sg-window.sg-lay-big .sg-name { font-size: 23px; }
 .sg-window.sg-lay-wall .sg-layout { flex-direction: column; }
 .sg-window.sg-lay-wall .sg-grid { gap: 4px; }
@@ -4161,7 +4163,8 @@ body.is-touch .sg-fav { opacity: 1; }
 .sg-window.sg-lay-wall .sg-pv-tip, .sg-window.sg-lay-wall .sg-pv-anim, .sg-window.sg-lay-wall .sg-pv-stage::before, .sg-window.sg-lay-wall .sg-pv-stage::after { display: none; }
 .sg-window.sg-lay-wall .sg-pv-stage { width: 64px; height: 80px; }
 .sg-window.sg-lay-wall .sg-pv-bg { display: none; }
-.sg-window.sg-lay-wall .sg-pv-cv { width: 44px; height: 60px; margin-bottom: 10px; }
+.sg-window.sg-lay-wall .sg-pv-cv { width: 44px; height: 60px; margin-bottom: 14px; }
+.sg-window.sg-lay-wall .sg-pv-ground { height: 14px; background-size: 44px auto; }
 .sg-window.sg-lay-wall .sg-pv-stage.empty { width: auto; height: auto; border: 0; background: none; }
 .sg-window.sg-lay-wall .sg-pv-stage.empty .sg-pv-ground { display: none; }
 .sg-window.sg-lay-wall .sg-pv-empty { margin: 0; padding: 6px 0; color: #3a3a3a; text-shadow: none; }
@@ -4175,8 +4178,8 @@ body.is-touch .sg-fav { opacity: 1; }
     .sg-preview { flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 3px solid #555; box-shadow: none; }
     .sg-pv-stage { width: 110px; height: 140px; }
     .sg-pv-stage::before, .sg-pv-stage::after, .sg-pv-tip { display: none; }
-    .sg-pv-cv { width: 72px; height: 99px; margin-bottom: 30px; }
-    .sg-pv-cv { margin-bottom: 18px; }
+    .sg-pv-cv { width: 48px; height: 66px; margin-bottom: 30px; }
+    .sg-pv-ground { height: 30px; background-size: 48px auto; }
     .sg-pv-anim { flex: 1 1 200px; }
     .sg-pv-meta, .sg-pv-acts { flex: 1 1 200px; }
     .sg-results { max-height: none; overflow: visible; }
@@ -4185,7 +4188,8 @@ body.is-touch .sg-fav { opacity: 1; }
 body.is-phone .sg-layout { flex-direction: row; }
 body.is-phone .sg-preview { flex: 0 0 190px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 8px; border-right: 3px solid #555; border-bottom: 0; }
 body.is-phone .sg-pv-stage { width: auto; height: 150px; }
-body.is-phone .sg-pv-cv { width: 80px; height: 110px; margin-bottom: 30px; }
+body.is-phone .sg-pv-cv { width: 64px; height: 88px; margin-bottom: 40px; }
+body.is-phone .sg-pv-ground { height: 40px; background-size: 64px auto; }
 body.is-phone .sg-pv-anim { display: none; }
 body.is-phone .sg-main { padding: 8px; }
 body.is-phone .sg-results { max-height: calc(100vh - 150px); min-height: 100px; overflow-y: auto; }
@@ -4801,3 +4805,39 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 .pm-skan { max-width: 260px; }
 .pm-skan .skan-btn { font: 400 17px/1 'Pixeltype', sans-serif; padding: 3px 6px; border-radius: 0; background: #8b8b8b; color: #fff; border: 2px solid; border-color: #c6c6c6 #555 #555 #c6c6c6; }
 .pm-skan .skan-btn.on { background: #5b8a3c; }
+
+/* 🔔 / 👥 la ventanita de notificaciones y solicitudes de amistad (scripts/multiplayer-ui.js: openSocialPop) — se abre encima de cualquier pestaña */
+.social-pop { position: fixed; z-index: 1000050; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; overflow: hidden;
+    background: #1b2432; color: #e8edf3; border: 1px solid #2f3d52; border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.55); font-family: Arial, sans-serif; }
+.social-pop::before { content: ''; position: absolute; top: -7px; right: 18px; width: 12px; height: 12px; background: #1b2432; border-left: 1px solid #2f3d52; border-top: 1px solid #2f3d52; transform: rotate(45deg); }
+.social-pop-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid #2a3547; }
+.social-pop-title { flex: 1; font: 26px/1 'Pixeltype', sans-serif; color: #fff; text-shadow: 1px 1px 0 #000; }
+.social-pop-body { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.soc-empty { padding: 26px 10px; text-align: center; color: #8d9bb0; font-size: 14px; }
+.soc-card { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; background: #222d3e; border-radius: 8px; border-left: 3px solid #f1c40f; }
+.soc-card.soc-invite { border-left-color: #9b59b6; }
+.soc-card.is-done, .soc-card.is-old { border-left-color: #556275; opacity: .85; }
+.soc-card.soc-blocked { align-items: center; border-left-color: #e74c3c; }
+.soc-pfp { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #34495e center / cover no-repeat; border: 2px solid #fff; }
+.soc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.soc-top { display: flex; align-items: baseline; gap: 8px; }
+.soc-name { flex: 1; min-width: 0; font-weight: bold; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-time { flex: none; font-size: 11px; color: #8d9bb0; }
+.soc-sub { font-size: 12.5px; color: #b9c4d3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-note { font-size: 11.5px; color: #f0b35a; }
+.soc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.soc-btn { font: bold 13px Arial, sans-serif; padding: 5px 11px; border: 0; border-radius: 6px; cursor: pointer; color: #fff; background: #607089; }
+.soc-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.soc-btn:disabled { opacity: .55; cursor: default; }
+.soc-btn:focus-visible { outline: 2px solid #ffd84a; outline-offset: 1px; }
+.soc-btn.soc-go { background: #27ae60; }
+.soc-btn.soc-no { background: #c0392b; }
+.soc-btn.soc-block { background: #4a5568; padding: 5px 8px; }
+.soc-btn.soc-x { background: transparent; color: #aab5c4; font-size: 16px; padding: 2px 6px; }
+.soc-btn.soc-x:hover { color: #fff; background: rgba(255,255,255,.08); }
+.soc-state { font-size: 13px; font-weight: bold; }
+.soc-state.ok { color: #2ecc71; } .soc-state.no { color: #e57373; }
+.soc-sec { margin-top: 4px; }
+.soc-sec > summary { cursor: pointer; color: #8d9bb0; font-size: 13px; padding: 6px 4px; list-style-position: inside; }
+.soc-sec[open] > summary { margin-bottom: 4px; }
+.soc-sec > .soc-card { margin-bottom: 6px; }

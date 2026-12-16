@@ -151,11 +151,11 @@ function initBackstageMenu() {
                     💬
                     <span id="badge-messages" style="display: none; position: absolute; top: -5px; right: -10px; background: #e74c3c; color: white; font-size: 14px; font-weight: bold; font-family: Arial; padding: 2px 6px; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">0</span>
                 </div>
-                <div style="position: relative; cursor: pointer; font-size: 28px;" onclick="openMpSidebar('friends')">
+                <div style="position: relative; cursor: pointer; font-size: 28px;" data-social-btn="friends" onclick="openSocialPop('friends', this)">
                     👥
                     <span id="badge-friends" style="display: none; position: absolute; top: -5px; right: -10px; background: #e74c3c; color: white; font-size: 14px; font-weight: bold; font-family: Arial; padding: 2px 6px; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">0</span>
                 </div>
-                <div style="position: relative; cursor: pointer; font-size: 28px;" onclick="openMpSidebar('invites')">
+                <div style="position: relative; cursor: pointer; font-size: 28px;" data-social-btn="invites" onclick="openSocialPop('invites', this)">
                     🔔
                     <span id="badge-invites" style="display: none; position: absolute; top: -5px; right: -10px; background: #e74c3c; color: white; font-size: 14px; font-weight: bold; font-family: Arial; padding: 2px 6px; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">0</span>
                 </div>

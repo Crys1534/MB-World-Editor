@@ -182,7 +182,6 @@
         return box;
     }
     // 🧑 Skin: se elige de la galería de skins (la ven todos; se recuerda en este navegador para todos los mundos)
-    let skinAnimSel = 'all';
     function skinRow() {
         const r = el('div', 'pm-skin pm-skin-big');
         r.appendChild(el('div', 'pm-skin-name', String(localStorage.getItem('mbw_username') || 'Player')));
@@ -197,12 +196,7 @@
             else if (id) setTimeout(drawPv, 400);
         };
         r.appendChild(pv);
-        if (window.mbwSkinAnim) {                                          // 🎞 tu skin animada: Todas / Caminar / Picar / Saltar...
-            const an = window.mbwSkinAnim.attach(pv, sheetNow, { anim: skinAnimSel });
-            const ct = window.mbwSkinAnim.controls(an); ct.classList.add('pm-skan');
-            ct.addEventListener('click', function () { skinAnimSel = an.anim; });
-            r.appendChild(ct);
-        } else drawPv();
+        drawPv();                                                          // (tu skin quieta, de pie)
         r.appendChild(btns);
         btns.appendChild(btn('🧑 ' + tr('pm_skin', 'Skin'), 'pm-skin-btn', function () {
             if (typeof window.openSkinGallery !== 'function') return;
