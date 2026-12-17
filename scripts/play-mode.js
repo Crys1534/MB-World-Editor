@@ -409,10 +409,56 @@
         if (s1 === 3) return solid(fg(x + 1, y));
         return solid(fg(x, y - 1));
     }
+    // 🗺 "CARGAR" UNA ZONA (como los chunks del juego): la primera vez que un jugador se acerca a una columna (a SIM_DIST bloques)
+    //    se revisa todo lo que necesita algo abajo: plantas y bambú flotando, antorchas sin pared, nieve en el aire o sobre
+    //    un arbusto, arena y grava que deberían caer. Unas pocas columnas por paso, de la más cercana a la más lejana (sin trabarse).
+    const NEEDS_BELOW = { snow: 1 };
+    function loadAreas(pxs) {
+        if (mpFollow() || !mbwom.scene) return;
+        const sc = mbwom.currentScene || 1;
+        if (!S.loadedCols || S.loadedSc !== sc) { S.loadedCols = new Set(); S.loadedSc = sc; }
+        const L = S.loadedCols; let budget = 6;
+        for (let p = 0; p < pxs.length && budget > 0; p++) {
+            const px = Math.floor(Number(pxs[p])); if (!(px === px)) continue;
+            for (let d = 0; d <= SIM_DIST && budget > 0; d++) {
+                for (let side = 0; side < (d ? 2 : 1) && budget > 0; side++) {
+                    const x = side ? px + d : px - d;
+                    if (x < 0 || L.has(x)) continue;
+                    L.add(x); budget--;
+                    const col = mbwom.scene[x]; if (!col) continue;
+                    for (let y = 0; y < col.length; y++) {
+                        const t = col[y]; if (!t || t === 'air') continue;
+                        if (PLANTS[t] || TORCH_STICK[t] || NEEDS_BELOW[t] || bd(t, 'falls') == 1) S.sandCheck.set(x + ',' + y, S.tick + 2 + (y & 7));
+                    }
+                }
+            }
+        }
+    }
+    // 🌱 PASTO: la tierra que tiene el cielo arriba (aire, plantas, nieve u hojas: deja pasar la luz) se va cubriendo de pasto poco a
+    //    poco, como en el juego. Cada 2 pasos se mira una columna al azar cerca de cada jugador; cada tierra destapada tiene 1 en 10.
+    function letsLight(t) { return t === 'air' || bd(t, 'walkThroughBlock') == 1 || /^lv/.test(t); }
+    function tickGrass(pxs) {
+        if (S.tick % 2 || mpFollow() || !mbwom.scene || gameRule('randomtickspeed') === 0) return;
+        for (let p = 0; p < pxs.length; p++) {
+            const x = Math.floor(Number(pxs[p]) + (Math.random() * 2 - 1) * SIM_DIST);
+            const col = x >= 0 && mbwom.scene[x]; if (!col) continue;
+            for (let y = col.length - 1; y >= 0; y--) {
+                const t = fg(x, y);
+                if (t === 'dt') {
+                    if (Number(st(x, y)) !== 1 && !isLiq(fg(x, y + 1)) && Math.random() < .1) setBlock(x, y, 'dt', 1);
+                    break;
+                }
+                if (!letsLight(t) || isLiq(t)) break;                       // (algo tapa el cielo: lo de abajo ya no recibe luz)
+            }
+        }
+    }
+    window.mbwPlay.loadedCols = function () { return S.loadedCols ? S.loadedCols.size : 0; };   // (lo usan las pruebas)
+    window.mbwPlay.tickGrass = function (n) { for (let i = 0; i < (n || 1); i++) { S.tick += S.tick % 2 ? 1 : 2; tickGrass(S.simX || [W().worldX]); } };   // (pruebas)
     function checkSand(x, y) {
         const t = fg(x, y);
         if (PLANTS[t]) { if (!plantSupported(x, y, t)) mineBlock(x, y, true); return; }
         if (TORCH_STICK[t]) { if (!torchSupported(x, y)) mineBlock(x, y, true); return; }
+        if (NEEDS_BELOW[t]) { if (!plantSupported(x, y, t)) setBlock(x, y, null); return; }   // ❄ (la nieve en capa: algo sólido abajo; las hojas sí)
         if (bd(t, 'falls') != 1) return;
         const below = fg(x, y - 1);
         if (below === 'la' || below === 'ad') { setBlock(x, y, null); return; }
@@ -4429,6 +4475,8 @@
         const pxs = [px];
         if (mpAuth()) { const R = window.mbwMpPlay.remotes; for (const k in R) { const r = remoteOf(RP + k); if (r) pxs.push(r.tx); } }
         S.simX = pxs; S.plPos = null;
+        loadAreas(pxs);                                                  // 🗺 las zonas a las que llega alguien se ponen al día
+        tickGrass(pxs);                                                  // 🌱 la tierra destapada se cubre de pasto
         tickLiquids();
         tickFalling();
         tickDrops();

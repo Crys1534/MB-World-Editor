@@ -1047,6 +1047,17 @@ function sameBlockKind(a, b) {
 }
 
 // === HERRAMIENTA PINCEL ===
+// ❄ La capa de nieve solo va encima de algo sólido (como en el juego): no sobre aire, agua, arbustos, bambú, flores, otra nieve...
+//    Las hojas sí cuentan como sólidas.
+function snowLayerOk(x, y) {
+    const below = mbwom.getBlockState(x, y - 1);
+    const t = below && below.type;
+    if (!t || t === 'air') return false;
+    const B = (window.MB_PLAY_DATA && window.MB_PLAY_DATA.blocks) || {}, d = B[t];
+    if (!d) return true;                                              // (bloques que el juego no conoce: se deja)
+    return !(d.walkThroughBlock || d.liquid);
+}
+function brushBlocked(target, x, y) { return target && target.type === 'snow' && !snowLayerOk(x, y); }
 function brush(cx, cy) {
     const target = hotbar.slots[slotIndex];
     if (!target || target.type == null || target.type === '') return;   // casilla vacía: no hay nada que poner
@@ -1054,6 +1065,7 @@ function brush(cx, cy) {
     if (toolSize === 1) {
          const current = mbwom.getBlockState(cx, cy);
          if (sameBlockKind(current, target)) return;
+         if (brushBlocked(target, cx, cy)) return;
          
          historyManager.recordChange(cx, cy, current, target);
          mbwom.setBlockState(cx, cy, target); 
@@ -1076,6 +1088,7 @@ function brush(cx, cy) {
             
             const current = mbwom.getBlockState(x, y);
             if (sameBlockKind(current, target)) continue;
+            if (brushBlocked(target, x, y)) continue;
             
             historyManager.recordChange(x, y, current, target);
             mbwom.setBlockState(x, y, target); 
