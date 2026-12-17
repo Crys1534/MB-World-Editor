@@ -4849,7 +4849,7 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 .mw-search:focus-within { border-color: #4DA6FF; }
 .mw-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 15px Arial, sans-serif; }
 .mw-search input::placeholder { color: #8d9bb0; }
-.mw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; margin-top: 18px; max-width: 1100px; }
+.mw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; max-width: 1100px; }
 .mw-card { position: relative; display: flex; flex-direction: column; background: rgba(13,20,36,.92); border: 2px solid #2b3a55; border-radius: 8px; overflow: hidden; cursor: pointer;
     transition: transform .15s ease, border-color .15s ease; }
 .mw-card:hover, .mw-card:focus-visible { transform: translateY(-3px); border-color: #4DA6FF; outline: none; }
@@ -4883,7 +4883,8 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 @keyframes mwPulse { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
 @media (prefers-reduced-motion: reduce) { .mw-card { transition: none; } .mw-skel { animation: none; } }
 @media (hover: none) { .mw-tool { opacity: 1; } }
-@media (max-width: 700px) { .mw-search { max-width: none; order: 3; flex-basis: 100%; } .mw-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; } }
+@media (max-width: 900px) { .mw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .mw-search { max-width: none; order: 3; flex-basis: 100%; } .mw-grid { gap: 10px; } }
 
 /* 👥 lista de jugadores de la pausa (y la de Tab): una tarjeta por jugador con su cabeza (scripts/play-menu.js: playerCard) */
 .pm-pl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
