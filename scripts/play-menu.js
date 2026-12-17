@@ -670,6 +670,7 @@
         const t = e.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
         if (isOpen()) return;
+        if (window.mbwBooks && window.mbwBooks.isOpen()) return;          // 📖 (con un libro abierto, Tab cambia de página)
         e.preventDefault(); e.stopPropagation();
         if (e.repeat) return;
         if (tabEl && tabEl.style.display === 'block') hideTab(); else showTab();

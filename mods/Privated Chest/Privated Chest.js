@@ -191,7 +191,7 @@
         const m = document.getElementById('inventory-modal');
         if (m && m.style.display === 'block' && shown(m)) return true;
         if (S.ench) return true;
-        if (S.zshop || S.scanPick || S.vWin || S.shop || bpBrowsing()) return true;
+        if (S.zshop || S.scanPick || S.vWin || S.shop || S.book || bpBrowsing()) return true;   // (📖 S.book: el mod Book and Quill)
         if (document.body.classList.contains('mbw-mob-browse')) { mobBrowseClosed(); if (document.body.classList.contains('mbw-mob-browse')) return true; }   // 🐷 el Mob Browser
         const cb = document.getElementById('command-book-modal');
         return !!(cb && cb.style.display && cb.style.display !== 'none' && shown(cb));

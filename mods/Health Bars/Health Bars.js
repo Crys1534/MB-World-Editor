@@ -8,7 +8,7 @@
     const K = window.mbwPlayK; if (!K) return;
     const MI = K.MI;
     const {
-        RP, S, W, foodImg, heartImg, iconRows, iconSet, isNpc, maxHealth, modOn, mouseWorld, npcRoster, plBounds, remoteOf, selIndex, selType, slotBox,
+        RP, S, W, foodImg, heartImg, iconRows, iconSet, isNpc, maxHealth, modOn, mouseWorld, npcRoster, plBounds, remoteOf, selIndex, selItem, selType, slotBox,
         toScreen
     } = K;
 
@@ -106,7 +106,7 @@
         else if (S.selPrev !== si) { S.selPrev = si; S.selShow = now; }
         if (S.selShow && now - S.selShow < 1500 && !(w.dead > 0) && w.gamemode != 3) {
             const sx = (Number(w.worldX) - camera.x) * ts, feet = canvas.height - (-Number(w.worldY) - camera.y) * ts;
-            slotBox(c2, selType(), sx, feet - ph - 6, Math.round(ts * .7), Math.min(1, (1500 - (now - S.selShow)) / 400));
+            slotBox(c2, selType(), sx, feet - ph - 6, Math.round(ts * .7), Math.min(1, (1500 - (now - S.selShow)) / 400), (selItem() || [])[3]);
         }
     }
 

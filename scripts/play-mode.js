@@ -38,7 +38,8 @@
     const mmxActive = mmx('mmxActive', false), mmxKey = mmx('mmxKey', false), mmxStep = mmx('mmxStep', null), mmxDrawPlayer = mmx('mmxDrawPlayer', false),
         mmxDrawFx = mmx('mmxDrawFx', null), mmxTick = mmx('mmxTick', null), isMMX = mmx('isMMX', false), mmxMobHook = mmx('mmxMobHook', null), mmxDrawMobs = mmx('mmxDrawMobs', null);
     function modKey(e) { const L = MI.keyHandlers || []; for (let i = 0; i < L.length; i++) { try { if (L[i](e)) return true; } catch (er) { /* nada */ } } return false; }   // 🧩 (los mods ponen aquí sus teclas)
-    const mmxSoak = mmx('mmxSoak', null);   // 🎮 (mod MegaMan X) los corazones azules de Zero
+    const mmxSoak = mmx('mmxSoak', null);
+    const bookUse = mmx('bookUse', false), bookTap = mmx('bookTap', false), bookOpenNow = mmx('bookOpenNow', false), bookClose = mmx('bookClose', null), bookName = mmx('bookName', null), bookHint = mmx('bookHint', '');   // 📖 (mod Book and Quill)   // 🎮 (mod MegaMan X) los corazones azules de Zero
     const bmobHook = mmx('bmobHook', null), bmobStep = mmx('bmobStep', null), creeperBoom = mmx('creeperBoom', null);   // 👾 (mod Better Mobs)
     function creeperPower(c) { const p = typeof MI.creeperPower === 'function' ? MI.creeperPower(c) : null; return p > 0 ? p : (c.charged ? 8 : 4); }
     const mcmHook = mmx('mcmHook', null), mcmUse = mmx('mcmUse', false), mcmMined = mmx('mcmMined', null), mcmDied = mmx('mcmDied', null), mcmNight = mmx('mcmNight', null), mcmSpawnNat = mmx('mcmSpawnNat', null);   // 🐈 (mod MC Mobs)
@@ -2618,6 +2619,7 @@
         if (S.bpPlace) { if (leftFresh || rightFresh) { if (document.body.classList.contains('is-touch')) { S.bpPlace.o = bpOrigin(mw); hud.dirty = true; } else bpPlaceAt(mw); } S.mine = null; return; }   // (📱 tocar = mover el plano; ✓ = ponerlo)   // 🏗 (mod Build This) eligiendo dónde va el plano
         if (tickDraw(right, rightFresh, mw)) { S.mine = null; return; }    // 🏹 tensando / soltando el arco
         if (right) {
+            if (rightFresh && selType() === 'book' && bookUse()) { S.mine = null; return; }   // 📖 (mod Book and Quill) escribir / leer
             if (selType() === 'cbook') { if (rightFresh) useCommandBook(); S.mine = null; return; }
             // 🧪 Bottle o' Enchanting (como el juego, Game.js): clic derecho = suelta 10 niveles de experiencia un poco adelante (hacia
             //    donde apuntas); fuera de creativo se gasta y te queda la botella vacía
@@ -4635,11 +4637,11 @@
         }
         return rows * sz;
     }
-    function slotBox(c2, id, cx, bottom, sz, a) {
+    function slotBox(c2, id, cx, bottom, sz, a, ex) {
         c2.globalAlpha = a;
         c2.fillStyle = 'rgba(30,30,30,.85)'; c2.fillRect(Math.round(cx - sz / 2), Math.round(bottom - sz), sz, sz);
         c2.strokeStyle = '#d8d8d8'; c2.lineWidth = Math.max(1, sz / 14); c2.strokeRect(Math.round(cx - sz / 2) + .5, Math.round(bottom - sz) + .5, sz - 1, sz - 1);
-        if (id && id !== 'air') { const p = Math.round(sz * .14); c2.drawImage(iconFor(id), Math.round(cx - sz / 2) + p, Math.round(bottom - sz) + p, sz - 2 * p, sz - 2 * p); }
+        if (id && id !== 'air') { const p = Math.round(sz * .14); c2.drawImage(iconFor(id, ex && typeof ex === 'object' ? ex : {}), Math.round(cx - sz / 2) + p, Math.round(bottom - sz) + p, sz - 2 * p, sz - 2 * p); }
         c2.globalAlpha = 1;
     }
     // 👾 SPAWNER DE MONSTRUOS ("mobSpawner", los de los calabozos): con un jugador a menos de 16 cuadros, cada 10 a 40 segundos
@@ -5118,6 +5120,7 @@
     function itemDisplayName(it) {
         const ex = (it && it[3] && typeof it[3] === 'object') ? it[3] : {};
         if (typeof ex.nameChange === 'string' && ex.nameChange.trim()) return ex.nameChange;
+        { const bn = bookName(it); if (bn) return bn; }                   // 📖 (mod Book and Quill) el título del libro
         const id = String(it[0]);
         if (isEgap(it)) return tr('item_egap', 'Enchanted Golden Apple');   // 🍎✨
         if (!NAMES.__built) {
@@ -5746,9 +5749,13 @@
             if (S.selSnd !== null && S.selSnd !== si) snd('tick');            // 🔊 cambiar de casilla: "tick", como el juego
             S.selSnd = si;
             if (S.iname.key === null) S.iname.key = nk;                        // al empezar no se muestra
-            else if (nk !== S.iname.key) { S.iname.key = nk; S.iname.text = cur ? itemDisplayName(cur) : ''; S.iname.t = cur ? Math.round(2.2 * FPS) : 0; }
+            else if (nk !== S.iname.key) { S.iname.key = nk; S.iname.text = cur ? itemDisplayName(cur) : ''; S.iname.hint = cur ? (bookHint(cur) || '') : ''; S.iname.t = cur ? Math.round(2.2 * FPS) : 0; }
             const na = S.iname.t > 0 ? Math.min(1, S.iname.t / (0.5 * FPS)) : 0;
-            if (ni.textContent !== S.iname.text) ni.textContent = S.iname.text;
+            const nh = S.iname.hint || '';
+            if (ni.__t !== S.iname.text || ni.__h !== nh) {                    // (📖 abajo del nombre, una ayuda: "Clic derecho para escribir")
+                ni.__t = S.iname.text; ni.__h = nh; ni.textContent = S.iname.text;
+                if (nh) { const sm = document.createElement('small'); sm.className = 'ph-ihint'; sm.textContent = nh; ni.appendChild(sm); }
+            }
             const nao = na.toFixed(2);
             if (ni.style.opacity !== nao) ni.style.opacity = nao;
             const ap = armorPoints(w);                                  // 🛡 la armadura cambió (se la puso, se gastó...)
@@ -6296,7 +6303,7 @@
             if (e.pointerType === 'touch' && overMe()) { emo.until = performance.now() + 4500; return; }   // 😀 tocar a mi personaje: el botón de emotes
             // (en el celular, tocar con un Command Book en la mano lo usa, sin importar si está en ⛏ o 🧱)
             const tapLike = e.pointerType === 'touch' || (oldStyle() && e.button === 0);   // (⛏ Old Style: el clic izquierdo es como tocar)
-            const right = e.button === 2 || (tapLike && (S.touchMode === 'place' || selType() === 'cbook' || selType() === 'boe'));
+            const right = e.button === 2 || (tapLike && (S.touchMode === 'place' || selType() === 'cbook' || selType() === 'boe' || (selType() === 'book' && bookTap())));
             // dos toques / dos clics rápidos sobre un cofre o un horno: se abre
             if (!right || tapLike) {
                 const mw = mouseWorld(), bx = Math.floor(mw.x), by = Math.floor(mw.y), now = performance.now();
@@ -6454,6 +6461,7 @@
         mbwom.currentScene = S.scene;
     }
     function closeModals() {
+        if (bookOpenNow()) bookClose();                                      // 📖
         if (S.ench) closeEnchant();
         if (S.zshop) zoneShopClose();
         if (S.scanPick) scanPickClose();
@@ -6677,13 +6685,13 @@
     const HAND = [[4, 15], [4, 14], [4, 14], [4, 14], [4, 15], [4, 15], [4, 16], [4, 16], [3, 14], [1, 8], [2, 7], [1, 8], [1, 14], [2, 15], [3, 16], [7, 13], [7, 12]];
     const SWING = { 9: .75, 10: 1, 11: .6, 12: -.45, 13: -.85 };
     const TOOL_HELD = /(Sword|Pickaxe|Axe|Shovel|Hoe|Shears?)$|^(bow|fr|FishingRod|fas|stick|bone|blaze|cos|coas)$/;
-    function drawHeld(c2, id, f, pw, ph) {
+    function drawHeld(c2, id, f, pw, ph, ex) {
         id = String(id || '');
         if (!id || id === 'air' || id === 'bl') return;                    // (el globo se dibuja aparte)
         if (/(Cap|Shirt|Pants|Shoes)$/.test(id)) return;
         const hp = HAND[f] || HAND[0], u = pw / 16;
         const hx = -pw / 2 + hp[0] * u, hy = -ph + hp[1] * (ph / 22);
-        const im = iconFor(id, {});
+        const im = iconFor(id, ex && typeof ex === 'object' ? ex : {});   // (con sus extras: 📖 el libro con pluma / escrito, la lana de color...)
         const tool = TOOL_HELD.test(id) || (bd(id, 'tool') == 1 && bd(id, 'placeable') != 1);
         const block = !tool && bd(id, 'placeable') == 1;
         const sz = (tool ? 8 : block ? 5 : 6.5) * u;
@@ -6769,7 +6777,7 @@
             const pArmor = window.mbwPlayerArmorMob && window.mbwPlayerArmorMob();
             if (pArmor && typeof drawMobArmorOverlay === 'function') drawMobArmorOverlay(c2, pArmor, -pw / 2, -ph, pw, ph, fi === 8 ? 'all' : BOB[fi] ? 1 : 0);   // (saltando: toda la armadura 1 pixel arriba)
         } catch (e) { /* nada */ }
-        if (!S.sleep && !effLv('invisibility')) { try { drawHeld(c2, selType(), fr.f, pw, ph); } catch (e) { /* nada */ } }
+        if (!S.sleep && !effLv('invisibility')) { try { drawHeld(c2, selType(), fr.f, pw, ph, (selItem() || [])[3]); } catch (e) { /* nada */ } }
         c2.restore();
         if (S.swing > 0) S.swing--;
         return true;

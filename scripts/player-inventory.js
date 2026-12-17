@@ -334,6 +334,7 @@
   return name;
  }
  function tooltipHtml(it, withHint) {
+  if (window.mbwBookTip) { const bt = window.mbwBookTip(it.id, it.extras); if (bt) return bt; }   // 📖 (mod Book and Quill) título, autor y páginas
   let html = '<strong>' + esc(prettyName(it)) + '</strong>';
   const ex = it.extras || {};
   const tl = (typeof enchantTranslations !== 'undefined') ? enchantTranslations : {};
