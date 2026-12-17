@@ -305,7 +305,7 @@
                     else A[k] = A[k] * (1 - s);
                     if (def.color && !far && LQ !== 'low') {
                         if (!G) G = new Float32Array(w * h * 3);
-                        const wgt = s * def.glow * (0.3 + 0.7 * (D.MAX > 0 ? Math.min(1, base[k] / maxNow()) : 0));
+                        const wgt = s * def.glow * (0.55 + 0.45 * (D.MAX > 0 ? Math.min(1, base[k] / maxNow()) : 0));   // (también se nota a plena luz: un halo de color)
                         G[k * 3] += def.color[0] * wgt; G[k * 3 + 1] += def.color[1] * wgt; G[k * 3 + 2] += def.color[2] * wgt;
                     }
                 }
@@ -344,10 +344,13 @@
         // Se estira UNA vez a tamaño de pantalla (con suavizado = degradado) y en cada cuadro solo se copia (rápido)
         const ts = tileSize, bw = Math.ceil(w * ts), bh = Math.ceil(h * ts);
         const top = Math.max(0, Math.floor((firstRow - 1) * ts));        // (las filas de arriba sin oscuridad no se copian)
-        if ((MAP || maxA >= 0.004) && bw * bh <= 16000000) {
-            if (big.width !== bw || big.height !== bh) { big.width = bw; big.height = bh; } else bctx.clearRect(0, 0, bw, bh);
-            bctx.imageSmoothingEnabled = !MAP && popt('lighting') !== 'blocky';   // (la vista de luz va en cuadros nítidos · 🧱 luz "por bloques")
-            bctx.drawImage(mask, 0, 0, w, h, 0, 0, w * ts, h * ts);
+        const dark = MAP || maxA >= 0.004;
+        if ((dark || (glowOk && !MAP)) && bw * bh <= 16000000) {
+            if (dark) {
+                if (big.width !== bw || big.height !== bh) { big.width = bw; big.height = bh; } else bctx.clearRect(0, 0, bw, bh);
+                bctx.imageSmoothingEnabled = !MAP && popt('lighting') !== 'blocky';   // (la vista de luz va en cuadros nítidos · 🧱 luz "por bloques")
+                bctx.drawImage(mask, 0, 0, w, h, 0, 0, w * ts, h * ts);
+            }
             if (glowOk && !MAP) {
                 if (bigGlow.width !== bw || bigGlow.height !== bh) { bigGlow.width = bw; bigGlow.height = bh; }
                 bgctx.imageSmoothingEnabled = popt('lighting') !== 'blocky';
@@ -357,7 +360,7 @@
         D.stats.builds++;
         D.stats.maxAlpha = maxA;
         D.stats.glow = glowOk;
-        return { X0: X0, Y0: Y0, w: w, h: h, ts: ts, top: top, bw: bw, bh: bh, empty: !MAP && (!any || maxA < 0.004), glow: glowOk && !MAP, maxA: maxA, bigOk: bw * bh <= 16000000 };
+        return { X0: X0, Y0: Y0, w: w, h: h, ts: ts, top: top, bw: bw, bh: bh, empty: !MAP && (!any || maxA < 0.004) && !glowOk, noDark: !MAP && (!any || maxA < 0.004), glow: glowOk && !MAP, maxA: maxA, bigOk: bw * bh <= 16000000 };   // (🌸 en la superficie, sin oscuridad, el brillo de color de la coral lantern igual se ve)
     }
     const fmask = document.createElement('canvas');      // vista de lejos: la oscuridad del mundo ENTERO (1 píxel = 1 cuadro)
     const fmctx = fmask.getContext('2d');
@@ -392,7 +395,8 @@
         if (M.empty) return;
         const dx = (M.X0 - camera.x) * ts, dy = canvas.height - (M.Y0 + M.h - camera.y) * ts;
         c.save();
-        if (M.bigOk) {
+        if (M.noDark) { /* (sin oscuridad: solo el brillo de color, abajo) */ }
+        else if (M.bigOk) {
             const sy = M.top, sh = M.bh - M.top;
             if (sh > 0) c.drawImage(big, 0, sy, M.bw, sh, Math.round(dx), Math.round(dy + sy), M.bw, sh);
         } else {
