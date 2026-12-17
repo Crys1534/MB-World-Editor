@@ -4911,19 +4911,19 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .pm-off-arrow { transition: none; } }
 
 /* 📖 mod Book and Quill (mods/Book and Quill/): el libro abierto, como en Minecraft (pergamino con marco de madera) */
-.bk-overlay { position: fixed; inset: 0; z-index: 100040; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); font-family: 'RainyHearts', 'Pixeltype', monospace; }
+.bk-overlay { position: fixed; inset: 0; z-index: 100040; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); font-family: 'BkPunct', 'RainyHearts', 'Pixeltype', monospace; }
 .bk-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(440px, calc(100vw - 24px)); }
 .bk-cap { align-self: stretch; color: #fff; font-size: 24px; line-height: 1.1; text-shadow: 2px 2px 0 #2b2b2b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-book { align-self: stretch; height: min(460px, calc(100vh - 200px)); box-sizing: border-box; padding: 14px; background: #7a4a1f; border: 3px solid #2a1606; box-shadow: inset 0 0 0 2px #9a6230, 5px 5px 0 rgba(0,0,0,.35); }
 .bk-paper { position: relative; height: 100%; box-sizing: border-box; padding: 14px 18px 50px; background: #ecdfb3; border: 2px solid #c9b98c; box-shadow: inset 3px 3px 0 #f7eecd, inset -3px -3px 0 #d9c99a; color: #2b2116; display: flex; flex-direction: column; }
 .bk-pg { align-self: flex-end; color: #7a6a52; font-size: 20px; margin-bottom: 10px; }
-.bk-ta { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; border: 0; outline: 0; padding: 0; background: transparent; color: #2b2116; caret-color: #3b6fd6; font: 20px/24px 'RainyHearts', monospace; }
-.bk-txt { flex: 1; min-height: 0; overflow: hidden; white-space: pre-wrap; word-break: break-word; font: 20px/24px 'RainyHearts', monospace; }
+.bk-ta { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; border: 0; outline: 0; padding: 0; background: transparent; color: #2b2116; caret-color: #3b6fd6; font: 20px/24px 'BkPunct', 'RainyHearts', monospace; }
+.bk-txt { flex: 1; min-height: 0; overflow: hidden; white-space: pre-wrap; word-break: break-word; font: 20px/24px 'BkPunct', 'RainyHearts', monospace; }
 .bk-ttl { text-align: center; font-size: 26px; line-height: 1.1; word-break: break-word; }
 .bk-by { text-align: center; color: #7a6a52; font-size: 20px; margin-top: 4px; }
 .bk-hr { height: 2px; margin: 12px 10px 14px; background: #d6c595; }
 .bk-lab { color: #5e4f39; font-size: 20px; margin: 14px 0 8px; }
-.bk-in { box-sizing: border-box; width: 100%; padding: 6px 10px; background: #f7f0d8; border: 2px solid #2b2116; color: #2b2116; caret-color: #3b6fd6; font: 22px 'RainyHearts', monospace; outline: 0; }
+.bk-in { box-sizing: border-box; width: 100%; padding: 6px 10px; background: #f7f0d8; border: 2px solid #2b2116; color: #2b2116; caret-color: #3b6fd6; font: 22px 'BkPunct', 'RainyHearts', monospace; outline: 0; }
 .bk-in:focus-visible { box-shadow: 0 0 0 2px #3b6fd6; }
 .bk-note { color: #5e4f39; font-size: 20px; line-height: 24px; }
 .bk-foot { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
@@ -4936,8 +4936,27 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 .bk-sq:disabled { cursor: default; background: #6e6e6e; box-shadow: none; }
 .bk-sq:disabled::after { opacity: .35; }
 .bk-row { display: flex; gap: 20px; justify-content: center; }
-.bk-btn:not(.bk-sq) { min-width: 170px; height: 40px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; color: #fff; text-shadow: 2px 2px 0 #3a3a3a; font: 22px 'RainyHearts', monospace; background: #7d7d7d; border: 2px solid #1e1e1e; box-shadow: inset 2px 2px 0 #a9a9a9, inset -2px -2px 0 #565656; }
-.bk-btn:not(.bk-sq):hover:not(:disabled) { background: #8f96b6; box-shadow: inset 2px 2px 0 #b4bad6, inset -2px -2px 0 #5f6584; }
+.bk-btn:not(.bk-sq):not(.bk-pc):not(.bk-tb) { min-width: 170px; height: 40px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; color: #fff; text-shadow: 2px 2px 0 #3a3a3a; font: 22px 'RainyHearts', monospace; background: #7d7d7d; border: 2px solid #1e1e1e; box-shadow: inset 2px 2px 0 #a9a9a9, inset -2px -2px 0 #565656; }
+.bk-btn:not(.bk-sq):not(.bk-pc):not(.bk-tb):hover:not(:disabled) { background: #8f96b6; box-shadow: inset 2px 2px 0 #b4bad6, inset -2px -2px 0 #5f6584; }
 .bk-btn:disabled { color: #b8b8b8; text-shadow: none; cursor: default; }
 .bk-btn:focus-visible { outline: 2px solid #ffd84a; outline-offset: 1px; }
 .ph-iname .ph-ihint { display: block; font-size: .78em; opacity: .85; margin-top: 2px; }
+/* 📖 la letra del chat dibuja ¡ · « » como corazones: para esos 4 signos el libro usa otra letra pixel */
+@font-face { font-family: 'BkPunct'; src: url('assets/eight-bit-dragon.otf') format('opentype'); unicode-range: U+00A1, U+00B7, U+00AB, U+00BB; size-adjust: 62%; font-display: swap; }
+/* 📖🎨 la hoja con formato (negrita y colores) y su barra */
+.bk-ed { flex: 1; min-height: 0; overflow: hidden; outline: 0; white-space: pre-wrap; word-break: break-word; color: #2b2116; caret-color: #3b6fd6; font: 20px/24px 'BkPunct', 'RainyHearts', monospace; font-synthesis: none; cursor: text; }
+.bk-ed b, .bk-ed strong, .bk-txt b { text-shadow: 1px 0 0 currentColor; }
+.bk-txt { font-synthesis: none; }
+.bk-caprow { align-self: stretch; display: flex; align-items: flex-end; gap: 10px; position: relative; }
+.bk-caprow .bk-cap { flex: 1; min-width: 0; }
+.bk-tools { display: flex; gap: 6px; position: relative; }
+.bk-tb { width: 34px; height: 30px; padding: 0; cursor: pointer; color: #fff; font: 22px/1 'RainyHearts', monospace; text-shadow: 1px 0 0 #fff, 2px 2px 0 #3a3a3a; background: #7d7d7d; border: 2px solid #1e1e1e; box-shadow: inset 2px 2px 0 #a9a9a9, inset -2px -2px 0 #565656; display: inline-flex; align-items: center; justify-content: center; }
+.bk-tb.on { background: #5aa33a; box-shadow: inset 2px 2px 0 #8fd06a, inset -2px -2px 0 #2f6a1c; }
+.bk-tb:focus-visible, .bk-pc:focus-visible { outline: 2px solid #ffd84a; outline-offset: 1px; }
+.bk-sw { width: 16px; height: 16px; border: 2px solid #1e1e1e; background: #2b2116; }
+.bk-pal { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; display: grid; grid-template-columns: repeat(6, 26px); gap: 4px; padding: 8px; background: #3a3a3a; border: 2px solid #1e1e1e; box-shadow: 4px 4px 0 rgba(0,0,0,.4); }
+.bk-pal[hidden] { display: none; }
+.bk-pc { width: 26px; height: 26px; padding: 0; cursor: pointer; border: 2px solid #1e1e1e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+.bk-pc:hover { box-shadow: inset 0 0 0 2px #fff; }
+.bk-pc-ink { background: #2b2116; position: relative; }
+.bk-pc-ink::after { content: 'A'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ecdfb3; font: 18px 'RainyHearts', monospace; }

@@ -3,6 +3,9 @@
 // ==========================================
 const i18n = {
     en: {
+        "bk_bold": "Bold",
+        "bk_color": "Text color",
+        "bk_color_normal": "Normal",
         "bk_quill": "Book and Quill",
         "bk_written": "Written Book",
         "bk_page": "Page {n} of {m}",
@@ -2099,6 +2102,9 @@ const i18n = {
 	
 	
     es: {
+        "bk_bold": "Negrita",
+        "bk_color": "Color del texto",
+        "bk_color_normal": "Normal",
         "bk_quill": "Libro y pluma",
         "bk_written": "Libro escrito",
         "bk_page": "Página {n} de {m}",
@@ -4195,6 +4201,9 @@ const i18n = {
 	
 	
 	pt: {
+        "bk_bold": "Negrito",
+        "bk_color": "Cor do texto",
+        "bk_color_normal": "Normal",
         "bk_quill": "Livro e pena",
         "bk_written": "Livro escrito",
         "bk_page": "Página {n} de {m}",

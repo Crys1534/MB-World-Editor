@@ -24,6 +24,96 @@
     };
     const touch = () => document.body.classList.contains('is-touch');
 
+    // ------------------------------------------------------------------ 🎨 colores y negrita (como Minecraft: códigos "§")
+    //  En el texto guardado: §0…§f = un color (y quita la negrita), §l = negrita, §r = normal. Las páginas sin códigos son texto normal.
+    //  El límite de 256 letras cuenta solo lo que se ve.
+    const INK = '#2b2116';                                               // (la tinta normal del libro)
+    const PAL = [['0', '#000000'], ['1', '#0000AA'], ['2', '#00AA00'], ['3', '#00AAAA'], ['4', '#AA0000'], ['5', '#AA00AA'], ['6', '#FFAA00'], ['7', '#AAAAAA'],
+        ['8', '#555555'], ['9', '#5555FF'], ['a', '#55FF55'], ['b', '#55FFFF'], ['c', '#FF5555'], ['d', '#FF55FF'], ['e', '#FFFF55'], ['f', '#FFFFFF']];
+    const PAL_HEX = {}; PAL.forEach(function (p) { PAL_HEX[p[0]] = p[1]; });
+    // el texto en pedazos: [{ t, b, c }] (b = negrita, c = código del color o '')
+    function runsOf(str) {
+        const out = []; let b = false, c = '', cur = null;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (ch === '§' && i + 1 < s.length) {
+                const k = s[i + 1].toLowerCase();
+                if (PAL_HEX[k]) { c = k; b = false; i++; cur = null; continue; }
+                if (k === 'l') { b = true; i++; cur = null; continue; }
+                if (k === 'r') { b = false; c = ''; i++; cur = null; continue; }
+            }
+            if (!cur || cur.b !== b || cur.c !== c) { cur = { t: '', b: b, c: c }; out.push(cur); }
+            cur.t += ch;
+        }
+        return out;
+    }
+    const plainOf = (str) => runsOf(str).map((r) => r.t).join('');
+    const visLen = (str) => plainOf(str).length;
+    function encode(runs) {
+        let s = '', b = false, c = '';
+        runs.forEach(function (r) {
+            if (!r.t) return;
+            if (r.b !== b || r.c !== c) {
+                if (b || c) s += '§r';                                       // (vuelve a normal y pone lo nuevo)
+                if (r.c) s += '§' + r.c;
+                if (r.b) s += '§l';
+                b = r.b; c = r.c;
+            }
+            s += r.t;
+        });
+        return s;
+    }
+    // dibuja el texto con formato en "node" (con <br> para escribir encima, o con \n para leer)
+    function paint(node, str, forEdit) {
+        node.textContent = '';
+        runsOf(str).forEach(function (r) {
+            const parts = forEdit ? r.t.split('\n') : [r.t];
+            parts.forEach(function (t, i) {
+                if (i > 0) node.appendChild(document.createElement('br'));
+                if (!t) return;
+                let e = document.createTextNode(t);
+                if (r.c) { const f = document.createElement('font'); f.setAttribute('color', PAL_HEX[r.c]); f.appendChild(e); e = f; }
+                if (r.b) { const bb = document.createElement('b'); bb.appendChild(e); e = bb; }
+                node.appendChild(e);
+            });
+        });
+        if (forEdit && /\n$/.test(plainOf(str))) node.appendChild(document.createElement('br'));   // (el último renglón vacío necesita su <br>)
+    }
+    const hexOf = (rgb) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || ''); return m ? '#' + [m[1], m[2], m[3]].map((v) => (+v).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
+    function codeOf(rgb) {
+        const h = hexOf(rgb); if (!h || h === INK.toUpperCase()) return '';
+        let best = '', bd = 1e9; const n = (x) => [parseInt(x.slice(1, 3), 16), parseInt(x.slice(3, 5), 16), parseInt(x.slice(5, 7), 16)];
+        const a = n(h), ink = n(INK.toUpperCase()); let dInk = 0; for (let i = 0; i < 3; i++) dInk += (a[i] - ink[i]) * (a[i] - ink[i]);
+        PAL.forEach(function (p) { const q = n(p[1]); let d = 0; for (let i = 0; i < 3; i++) d += (a[i] - q[i]) * (a[i] - q[i]); if (d < bd) { bd = d; best = p[0]; } });
+        return dInk < bd ? '' : best;
+    }
+    // lo que hay en la hoja (contenteditable) → texto con códigos
+    function serialize(ed) {
+        const runs = []; let pendingNl = false;
+        const push = function (t, b, c) { const L = runs[runs.length - 1]; if (L && L.b === b && L.c === c) L.t += t; else runs.push({ t: t, b: b, c: c }); };
+        const st = function (n) { const cs = getComputedStyle(n); return { b: (parseInt(cs.fontWeight, 10) || 400) >= 600, c: codeOf(cs.color) }; };
+        const leaves = [];
+        (function walk(n, top) {
+            for (let k = n.firstChild; k; k = k.nextSibling) {
+                if (k.nodeType === 3) { if (k.nodeValue) leaves.push(k); }
+                else if (k.nodeType === 1) {
+                    const tag = k.tagName;
+                    if (tag === 'BR') { leaves.push(k); continue; }
+                    const block = tag === 'DIV' || tag === 'P';
+                    if (block && leaves.length) leaves.push('NL');              // (un renglón nuevo hecho con <div>)
+                    walk(k, false);
+                }
+            }
+        })(ed, true);
+        if (leaves.length && leaves[leaves.length - 1].nodeType === 1) leaves.pop();   // (el <br> del final solo sostiene el renglón)
+        leaves.forEach(function (l) {
+            if (l === 'NL' || (l.nodeType === 1)) { const L = runs[runs.length - 1]; push('\n', L ? L.b : false, L ? L.c : ''); return; }
+            const s2 = st(l.parentNode); push(l.nodeValue.replace(/\u00a0/g, ' '), s2.b, s2.c);
+        });
+        return encode(runs);
+    }
+
     // ------------------------------------------------------------------ 🍳 la receta (solo con el mod puesto)
     (function () {
         const R = window.MB_RECIPES; if (!Array.isArray(R) || R.some((r) => r && r.mbweId === 'bookquill')) return;
@@ -109,7 +199,7 @@
     function save() {
         const B = S.book; if (!B || B.mode === 'read') return;
         const it = liveItem(); if (!it) return;
-        let n = B.pages.length; while (n > 1 && !B.pages[n - 1]) n--;          // (las páginas vacías del final no se guardan)
+        let n = B.pages.length; while (n > 1 && !plainOf(B.pages[n - 1])) n--;          // (las páginas vacías del final no se guardan)
         it[3] = Object.assign({}, it[3], { type: 'quill', pages: B.pages.slice(0, n) });
         hud.dirty = true;
     }
@@ -142,9 +232,8 @@
     function turn(d) {
         const B = S.book; if (!B) return;
         if (B.mode === 'write') {
-            const ta = el.querySelector('textarea'); if (ta) B.pages[B.page] = ta.value;
             if (d > 0 && B.page === B.pages.length - 1) {                     // ➕ (en la última: una hoja nueva, si esta ya tiene algo)
-                if (B.pages.length >= MAX_PAGES || !B.pages[B.page]) return;
+                if (B.pages.length >= MAX_PAGES || !plainOf(B.pages[B.page])) return;
                 B.pages.push('');
             }
         }
@@ -156,7 +245,7 @@
         const B = S.book; if (!B) return;
         const t = String(B.title || '').trim().slice(0, MAX_TITLE); if (!t) return;
         const it = liveItem(); if (!it) { bookClose(); return; }
-        let n = B.pages.length; while (n > 1 && !B.pages[n - 1]) n--;
+        let n = B.pages.length; while (n > 1 && !plainOf(B.pages[n - 1])) n--;
         it[3] = { type: 'written', title: t, author: String((myNameNet && myNameNet()) || localStorage.getItem('mbw_username') || 'Player').slice(0, 40), pages: B.pages.slice(0, n), gen: 0 };
         S.book = null;
         if (el) { el.style.display = 'none'; el.textContent = ''; }
@@ -167,7 +256,7 @@
         const box = mk('div', 'bk-arrows');
         const l = btn('bk-sq bk-l', '', function () { turn(-1); }); l.setAttribute('aria-label', tr('bk_prev', 'Previous page')); l.disabled = B.page === 0;
         const r = btn('bk-sq bk-r', '', function () { turn(1); }); r.setAttribute('aria-label', tr('bk_next', 'Next page'));
-        r.disabled = B.mode === 'read' ? B.page >= B.pages.length - 1 : (B.page >= B.pages.length - 1 && (B.pages.length >= MAX_PAGES || !B.pages[B.page]));
+        r.disabled = B.mode === 'read' ? B.page >= B.pages.length - 1 : (B.page >= B.pages.length - 1 && (B.pages.length >= MAX_PAGES || !plainOf(B.pages[B.page])));
         box.appendChild(l); box.appendChild(r);
         return box;
     }
@@ -180,31 +269,55 @@
         const book = mk('div', 'bk-book'), paper = mk('div', 'bk-paper');
         book.appendChild(paper);
         if (B.mode === 'write') {
-            wrap.appendChild(mk('div', 'bk-cap', tr('bk_quill', 'Book and Quill')));
+            const capRow = mk('div', 'bk-caprow'); capRow.appendChild(mk('div', 'bk-cap', tr('bk_quill', 'Book and Quill'))); wrap.appendChild(capRow);
             paper.appendChild(mk('div', 'bk-pg', pageInfo));
-            const ta = mk('textarea', 'bk-ta');
-            ta.value = B.pages[B.page] || ''; ta.maxLength = MAX_CHARS; ta.spellcheck = false;
-            ta.setAttribute('aria-label', pageInfo);
+            const ed = mk('div', 'bk-ed');
+            ed.contentEditable = 'true'; ed.spellcheck = false; ed.setAttribute('role', 'textbox'); ed.setAttribute('aria-multiline', 'true'); ed.setAttribute('aria-label', pageInfo);
+            paint(ed, B.pages[B.page] || '', true);
             const cnt = mk('div', 'bk-cnt');
-            let prev = ta.value;
-            const upd = function () { cnt.textContent = ta.value.length + '/' + MAX_CHARS; };
-            ta.addEventListener('input', function () {
-                if (ta.scrollHeight > ta.clientHeight + 2) {                    // (no cabe en la hoja: se deshace lo último)
-                    const pos = Math.max(0, ta.selectionStart - (ta.value.length - prev.length));
-                    ta.value = prev; ta.selectionStart = ta.selectionEnd = pos;
-                }
-                prev = ta.value; B.pages[B.page] = ta.value; upd(); save();
-                const r = el.querySelector('.bk-r'); if (r) r.disabled = B.page >= B.pages.length - 1 && (B.pages.length >= MAX_PAGES || !B.pages[B.page]);
+            const upd = function () { cnt.textContent = visLen(B.pages[B.page] || '') + '/' + MAX_CHARS; };
+            const cmd = function (c, v) { try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* nada */ } try { return document.execCommand(c, false, v); } catch (e) { return false; } };
+            ed.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); if (!cmd('insertLineBreak')) cmd('insertHTML', '<br>'); return; }
+                if ((e.ctrlKey || e.metaKey) && /^[iu]$/i.test(e.key)) { e.preventDefault(); return; }   // (solo negrita y colores)
+                if ((e.ctrlKey || e.metaKey) && /^b$/i.test(e.key)) { e.preventDefault(); cmd('bold'); syncTools(); }
             });
-            paper.appendChild(ta);
+            ed.addEventListener('paste', function (e) { e.preventDefault(); const t = (e.clipboardData && e.clipboardData.getData('text/plain')) || ''; cmd('insertText', t.replace(/\r/g, '')); });
+            ed.addEventListener('drop', function (e) { e.preventDefault(); });
+            ed.addEventListener('input', function () {
+                const v = serialize(ed);
+                if (visLen(v) > MAX_CHARS || ed.scrollHeight > ed.clientHeight + 2) { cmd('undo'); return; }   // (no cabe en la hoja: se deshace lo último)
+                B.pages[B.page] = v; upd(); save();
+                const r = el.querySelector('.bk-r'); if (r) r.disabled = B.page >= B.pages.length - 1 && (B.pages.length >= MAX_PAGES || !plainOf(B.pages[B.page]));
+            });
+            paper.appendChild(ed);
+            // 🎨 la barra: negrita y color (con mousedown sin quitar lo que tenías seleccionado)
+            const tools = mk('div', 'bk-tools');
+            const keep = function (b) { b.addEventListener('mousedown', function (e) { e.preventDefault(); }); return b; };
+            const bBtn = keep(btn('bk-tb bk-bold', 'B', function () { ed.focus(); cmd('bold'); syncTools(); ed.dispatchEvent(new Event('input')); }));
+            bBtn.title = tr('bk_bold', 'Bold') + ' (Ctrl+B)'; bBtn.setAttribute('aria-label', tr('bk_bold', 'Bold'));
+            const cBtn = keep(btn('bk-tb bk-col', '', function () { pal.hidden = !pal.hidden; cBtn.setAttribute('aria-expanded', String(!pal.hidden)); }));
+            cBtn.title = tr('bk_color', 'Text color'); cBtn.setAttribute('aria-label', tr('bk_color', 'Text color')); cBtn.setAttribute('aria-expanded', 'false');
+            const sw = mk('span', 'bk-sw'); cBtn.appendChild(sw);
+            const pal = mk('div', 'bk-pal'); pal.hidden = true;
+            const pick = function (hex) { pal.hidden = true; cBtn.setAttribute('aria-expanded', 'false'); ed.focus(); cmd('foreColor', hex); syncTools(); ed.dispatchEvent(new Event('input')); };
+            const nb = keep(btn('bk-pc bk-pc-ink', '', function () { pick(INK); })); nb.title = tr('bk_color_normal', 'Normal'); nb.setAttribute('aria-label', tr('bk_color_normal', 'Normal')); pal.appendChild(nb);
+            PAL.forEach(function (p) { const b = keep(btn('bk-pc', '', function () { pick(p[1]); })); b.style.background = p[1]; b.setAttribute('aria-label', p[1]); pal.appendChild(b); });
+            tools.appendChild(bBtn); tools.appendChild(cBtn); tools.appendChild(pal); capRow.appendChild(tools);
+            const syncTools = function () {
+                let b = false, col = INK;
+                try { b = document.queryCommandState('bold'); const v = document.queryCommandValue('foreColor'); if (v) col = /^#/.test(v) ? v : (hexOf(v) || INK); } catch (e) { /* nada */ }
+                bBtn.classList.toggle('on', !!b); sw.style.background = col;
+            };
+            document.addEventListener('selectionchange', function onSel() { if (!ed.isConnected) { document.removeEventListener('selectionchange', onSel); return; } if (ed.contains(document.getSelection().anchorNode)) syncTools(); });
             const foot = mk('div', 'bk-foot'); foot.appendChild(arrows(B)); upd(); foot.appendChild(cnt); paper.appendChild(foot);
             wrap.appendChild(book);
             const row = mk('div', 'bk-row');
-            row.appendChild(btn('', tr('bk_sign', 'Sign'), function () { const t = el.querySelector('textarea'); if (t) B.pages[B.page] = t.value; save(); B.mode = 'sign'; draw(); }));
+            row.appendChild(btn('', tr('bk_sign', 'Sign'), function () { save(); B.mode = 'sign'; draw(); }));
             row.appendChild(btn('', tr('bk_done', 'Done'), bookClose));
             wrap.appendChild(row);
             el.appendChild(wrap);
-            setTimeout(function () { try { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } catch (e) { /* nada */ } }, 0);
+            setTimeout(function () { try { ed.focus(); const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(r); syncTools(); } catch (e) { /* nada */ } }, 0);
             return;
         }
         if (B.mode === 'sign') {
@@ -236,7 +349,7 @@
             paper.appendChild(mk('div', 'bk-by', fill(tr('bk_by', 'by {name}'), { name: String(ex.author || '?') })));
             paper.appendChild(mk('div', 'bk-hr'));
         }
-        paper.appendChild(mk('div', 'bk-txt', B.pages[B.page] || ''));
+        { const tx = mk('div', 'bk-txt'); paint(tx, B.pages[B.page] || '', false); paper.appendChild(tx); }
         const foot = mk('div', 'bk-foot'); foot.appendChild(arrows(B)); paper.appendChild(foot);
         wrap.appendChild(book);
         const row = mk('div', 'bk-row'); const c = btn('', tr('bk_close', 'Close'), bookClose); row.appendChild(c); wrap.appendChild(row);
@@ -250,7 +363,7 @@
         e.stopImmediatePropagation();
         if (e.key === 'Escape') { e.preventDefault(); if (S.book.mode === 'sign') { S.book.mode = 'write'; draw(); } else bookClose(); return; }
         if (e.key === 'Tab' && S.book.mode !== 'sign') { e.preventDefault(); turn(e.shiftKey ? -1 : 1); return; }
-        const f = el.querySelector('textarea, input, .bk-row .bk-btn'); if (f) f.focus();   // (y lo que se escribe va al libro)
+        const f = el.querySelector('.bk-ed, input, .bk-row .bk-btn'); if (f) f.focus();   // (y lo que se escribe va al libro)
     }, true);
     // (si quitan el mod o se sale del modo jugar con el libro abierto)
     setInterval(function () { if (S.book && (!S.playing || !modOn('books'))) bookClose(); }, 500);
