@@ -479,10 +479,10 @@
     // (main.js: jugando no se dibujan como mobs normales; los dibuja este mod)
     (function () { const prev = window.mbwNpcHide; window.mbwNpcHide = function (m) { return !!(window.mbwPlaying && isMC(m)) || (typeof prev === 'function' && prev(m)); }; })();
     function wrapExtras() {
-        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.afterMobs.__mcm) return;
+        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.__wMcm) return;   // (la marca va en mbwExtras: si otro mod envuelve encima, no se vuelve a envolver sin fin)
         const o = X.afterMobs;
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { drawAll(window.ctx || ctx); } catch (e) { /* nada */ } } return r; };
-        nw.__mcm = true; X.afterMobs = nw;
+        nw.__mcm = true; X.__wMcm = true; X.afterMobs = nw;
     }
     setInterval(function () { wrapExtras(); if (!S.playing) PROJ.length = 0; }, 500);
     // (cada paso: las pociones y tridentes que van volando) — se cuelga del paso de cada mob del primer mob; si no hay mobs, no hay nada volando

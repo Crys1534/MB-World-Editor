@@ -184,10 +184,10 @@
         c2.restore();
     }
     function wrapExtras() {
-        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.afterMobs.__bg) return;
+        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.__wBg) return;   // (la marca va en mbwExtras: si otro mod envuelve encima, no se vuelve a envolver sin fin)
         const o = X.afterMobs;
         const nw = function () { const r = o.apply(this, arguments); try { overlay(); } catch (e) { /* nada */ } return r; };
-        nw.__bg = true; X.afterMobs = nw;
+        nw.__bg = true; X.__wBg = true; X.afterMobs = nw;
     }
     function house() {                                                  // (cada medio segundo) botón, empezar / terminar de jugar, invitado
         wrapExtras();

@@ -4877,10 +4877,10 @@
         }
     }
     setInterval(function () {
-        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.afterMobs.__fire) return;
+        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.__wFire) return;   // (la marca va en mbwExtras, no en la función: si otro mod envuelve encima, no se vuelve a envolver sin fin)
         const o = X.afterMobs;
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; c2.imageSmoothingEnabled = false; drawMobFire(c2); } catch (e) { /* nada */ } } return r; };
-        Object.keys(o).forEach(function (k) { nw[k] = o[k]; }); nw.__fire = true; X.afterMobs = nw;
+        Object.keys(o).forEach(function (k) { nw[k] = o[k]; }); nw.__fire = true; X.__wFire = true; X.afterMobs = nw;
     }, 500);
     // 👻 Mobs lejanos que desaparecen (como en Minecraft): solo los que salieron de un spawner jugando (los que pusiste en el editor
     // NUNCA desaparecen), y no si tienen nombre o están domesticados. A más de 64 bloques de todos los jugadores: se van ya;
@@ -6785,10 +6785,10 @@
 
     // 🪧 lo que va DETRÁS de los jugadores y los mobs (el cartelito [PRIVATE] de los cofres protegidos)
     function wrapBeforeMobs() {
-        const X = window.mbwExtras; if (!X || typeof X.beforeMobs !== 'function' || X.beforeMobs.__play) return;
+        const X = window.mbwExtras; if (!X || typeof X.beforeMobs !== 'function' || X.__wPlay) return;
         const o = X.beforeMobs;
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; c2.save(); c2.imageSmoothingEnabled = false; drawLocks(c2); c2.restore(); } catch (e) { /* nada */ } } return r; };
-        nw.__play = true; X.beforeMobs = nw;
+        nw.__play = true; X.__wPlay = true; X.beforeMobs = nw;
     }
     // dibujar encima: se envuelve drawPlayer (el editor lo llama en cada cuadro, después de los mobs)
     function wrapDraw() {
