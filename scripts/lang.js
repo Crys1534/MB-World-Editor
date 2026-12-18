@@ -3,6 +3,12 @@
 // ==========================================
 const i18n = {
     en: {
+        "play_autolow1": "🐢 Lag: graphics lowered (Pause > Options > Graphics)",
+        "play_autolow2": "🐢 Still lagging: graphics lowered even more",
+        "pm_autolow": "Lower graphics automatically when it lags",
+        "pm_autolow_tip": "If the game draws too slowly for a few seconds, the heaviest options are turned down by themselves (armor glint, screen size, shadows...).",
+        "pm_autolow_was": "Graphics were lowered because of lag",
+        "pm_autolow_restore": "Restore",
         "bk_bold": "Bold",
         "bk_color": "Text color",
         "bk_color_normal": "Normal",
@@ -2102,6 +2108,12 @@ const i18n = {
 	
 	
     es: {
+        "play_autolow1": "🐢 Lag: se bajaron los gráficos (Pausa > Opciones > Gráficos)",
+        "play_autolow2": "🐢 Sigue lento: se bajaron aún más los gráficos",
+        "pm_autolow": "Bajar los gráficos solo cuando hay lag",
+        "pm_autolow_tip": "Si el juego se dibuja muy lento unos segundos, las opciones más pesadas se bajan solas (brillo de armadura, tamaño de pantalla, sombras...).",
+        "pm_autolow_was": "Los gráficos se bajaron por el lag",
+        "pm_autolow_restore": "Restaurar",
         "bk_bold": "Negrita",
         "bk_color": "Color del texto",
         "bk_color_normal": "Normal",
@@ -4201,6 +4213,12 @@ const i18n = {
 	
 	
 	pt: {
+        "play_autolow1": "🐢 Lag: gráficos reduzidos (Pausa > Opções > Gráficos)",
+        "play_autolow2": "🐢 Ainda lento: gráficos reduzidos ainda mais",
+        "pm_autolow": "Reduzir os gráficos sozinho quando houver lag",
+        "pm_autolow_tip": "Se o jogo desenhar muito devagar por alguns segundos, as opções mais pesadas são reduzidas sozinhas (brilho da armadura, tamanho da tela, sombras...).",
+        "pm_autolow_was": "Os gráficos foram reduzidos por causa do lag",
+        "pm_autolow_restore": "Restaurar",
         "bk_bold": "Negrito",
         "bk_color": "Cor do texto",
         "bk_color_normal": "Normal",

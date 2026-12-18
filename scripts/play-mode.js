@@ -730,7 +730,8 @@
     // ⚙ Opciones del Modo Jugar (menú de pausa > Options; se recuerdan en este navegador). scripts/play-menu.js las cambia.
     const OPT_KEY = 'mbw_play_opts';
     const OPT_DEF = { autoJump: true, res: '16:9far', particles: 'all', anims: true, effects: true, transitions: true, coords: false, loupe: true, oldStyle: false, fps: 50, glint: true, clouds: true, bgMove: true,
-        shadows: 'soft', lighting: 'smooth', lightQ: 'high', liqAnim: true, fireAnim: true, fastLeaves: false, rain: 'many', bubbles: true, fpsShow: false, resV: 2 };   // (oldStyle: minar como en el celular, en PC · fps: cuántas veces por segundo se dibuja)
+        shadows: 'soft', lighting: 'smooth', lightQ: 'high', liqAnim: true, fireAnim: true, fastLeaves: false, rain: 'many', bubbles: true, fpsShow: false, resV: 2,
+        autoLow: true, autoLowPrev: null };   // (🐢 autoLow: bajar la calidad sola si hay lag · autoLowPrev: cómo estaba antes, para Restaurar)   // (oldStyle: minar como en el celular, en PC · fps: cuántas veces por segundo se dibuja)
     const OPTS = (function () { let o = {}; try { o = JSON.parse(localStorage.getItem(OPT_KEY) || '{}') || {}; } catch (e) { o = {}; }
         if (!o.resV) { o.res = '16:9far'; o.resV = 2; try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch (e) { /* nada */ } }   // (Snapshot 20: el tamaño de pantalla nuevo para todos, una sola vez)
         return Object.assign({}, OPT_DEF, o); })();
@@ -758,6 +759,17 @@
         if (!S.playing) return;
         if (k === 'fastLeaves') { try { if (typeof initializeWorldCache === 'function') initializeWorldCache(); } catch (e) { /* nada */ } }   // (🍃 las hojas se vuelven a dibujar)
         if ((k === 'shadows' || k === 'lighting' || k === 'lightQ') && window.mbwDarkness && window.mbwDarkness.invalidate) window.mbwDarkness.invalidate();
+        if (typeof worldDirty !== 'undefined') worldDirty = true;
+    }
+    // (varias opciones de una sola vez: se guardan y se aplican una vez)
+    function setOpts(o) {
+        let leaves = false, dark = false;
+        Object.keys(o).forEach(function (k) { if (!(k in OPT_DEF)) return; if (k === 'fastLeaves' && OPTS[k] !== o[k]) leaves = true; if (k === 'shadows' || k === 'lighting' || k === 'lightQ') dark = true; OPTS[k] = o[k]; });
+        try { localStorage.setItem(OPT_KEY, JSON.stringify(OPTS)); } catch (e) { /* nada */ }
+        applyOpts();
+        if (!S.playing) return;
+        if (leaves) { try { if (typeof initializeWorldCache === 'function') initializeWorldCache(); } catch (e) { /* nada */ } }
+        if (dark && window.mbwDarkness && window.mbwDarkness.invalidate) window.mbwDarkness.invalidate();
         if (typeof worldDirty !== 'undefined') worldDirty = true;
     }
     // 🦘 salto automático de 1 bloque: caminando contra un escalón de 1 bloque (con lugar arriba), salta solo
@@ -5182,6 +5194,7 @@
         if (!S.playing) return;
         S.raf = requestAnimationFrame(frame);
         const now = performance.now(), n = runSteps(now, true);
+        lagCheck(now);
         // 🎞 cuántas veces por segundo se DIBUJA (Pausa > Opciones > Rendimiento). El juego siempre corre a 50 pasos por segundo;
         //    a 25 / 30 se dibuja menos (menos trabajo), a 60 se dibuja en cada cuadro de la pantalla (lo que se anima solo va más suave).
         const fps = Number(OPTS.fps) || 50;
@@ -5191,6 +5204,7 @@
         S.lastDraw = fps < 50 ? Math.max((S.lastDraw || 0) + iv, now - iv) : now;   // (en promedio, justo los fps elegidos)
         if (OPTS.fpsShow === true) fpsCount(now);
         S.forceDraw = false;
+        LAG.draws++;
         camFollow(1);
         if (typeof worldDirty !== 'undefined') worldDirty = true;
         hud.update();
@@ -5205,6 +5219,50 @@
         const el = hud.el && hud.el.querySelector('.ph-fps');
         if (el) { el.textContent = v + ' FPS'; el.classList.toggle('low', v < (Number(OPTS.fps) || 50) * .7); }
     }
+    // 🐢 BAJAR LA CALIDAD SOLA CUANDO HAY LAG (Pausa > Opciones > Gráficos, se puede apagar):
+    //    se cuenta cuántas veces por segundo se dibuja la pantalla. Si 4 segundos seguidos va a menos del 60 % de lo que debería,
+    //    se bajan los gráficos en 2 pasos: 1) sin brillo de armadura, pantalla "Juego" (18 × 14), menos partículas, nubes quietas...
+    //    2) si sigue lento: sombras simples, luz baja, hojas rápidas, sin animaciones, 30 fps. Lo de antes se guarda para "Restaurar".
+    //    (Cada jugador lo mide en SU computadora o celular. En pausa, con la pestaña escondida o recién empezando, no se mide.)
+    const LOW_STEPS = [
+        { glint: false, res: 'default', particles: 'some', clouds: 'fast', bgMove: false, rain: 'few', lightQ: 'medium' },
+        { shadows: 'simple', lighting: 'blocky', lightQ: 'low', fastLeaves: true, anims: false, liqAnim: false, fireAnim: false, bubbles: false, particles: 'none', fps: 30 }
+    ];
+    const LAG = { t0: 0, draws: 0, bad: 0, wait: 0, step: 0 };
+    function lagReset(now, waitMs) { LAG.t0 = now; LAG.draws = 0; LAG.bad = 0; LAG.wait = now + (waitMs || 0); }
+    function lagCheck(now) {
+        if (OPTS.autoLow === false || LAG.step >= LOW_STEPS.length) return;
+        if (S.paused || document.hidden) { lagReset(now, 1500); return; }
+        if (now < LAG.wait) { LAG.t0 = now; LAG.draws = 0; return; }
+        if (!LAG.t0) { LAG.t0 = now; return; }
+        const dt = now - LAG.t0;
+        if (dt < 1000) return;
+        if (dt > 3000) { lagReset(now, 0); return; }                     // (un hueco enorme: la app estuvo detenida, no cuenta)
+        const rate = LAG.draws * 1000 / dt, want = Math.min(Number(OPTS.fps) || 50, 50);
+        LAG.t0 = now; LAG.draws = 0;
+        LAG.bad = rate < want * .6 ? LAG.bad + 1 : 0;
+        if (LAG.bad < 4) return;
+        // (se salta el paso si ya estaba todo así)
+        while (LAG.step < LOW_STEPS.length) {
+            const want2 = LOW_STEPS[LAG.step++], ch = {};
+            Object.keys(want2).forEach(function (k) { if (OPTS[k] !== want2[k] && !(k === 'clouds' && OPTS.clouds === false)) ch[k] = want2[k]; });
+            if (!Object.keys(ch).length) continue;
+            const prev = Object.assign({}, OPTS.autoLowPrev || {});
+            Object.keys(ch).forEach(function (k) { if (!(k in prev)) prev[k] = OPTS[k]; });
+            ch.autoLowPrev = prev;
+            setOpts(ch);
+            flashToast(LAG.step === 1 ? tr('play_autolow1', '🐢 Lag: graphics lowered (Pause > Options > Graphics)') : tr('play_autolow2', '🐢 Still lagging: graphics lowered even more'));
+            break;
+        }
+        lagReset(now, 6000);
+    }
+    window.mbwPlay.restoreQuality = function () {
+        const p = OPTS.autoLowPrev; if (!p) return false;
+        const o = Object.assign({}, p); o.autoLowPrev = null;
+        setOpts(o);
+        LAG.step = LOW_STEPS.length;                                     // (en esta partida ya no se vuelve a bajar)
+        return true;
+    };
     let bgClock = null;
     function bgTick() { if (!S.playing) return; if (document.hidden) runSteps(performance.now(), false); }
     function startBgClock() {
@@ -6416,6 +6474,7 @@
         // arena y grava cerca: se revisan para que caigan si no tienen nada abajo
         const x0 = Math.max(0, Math.floor(px) - 60), x1 = Math.floor(px) + 60;
         for (let x = x0; x <= x1; x++) { const col = mbwom.scene[x]; if (!col) continue; for (let y = 0; y < col.length; y++) if (col[y] === 'sd' || col[y] === 'gv') S.sandCheck.set(x + ',' + y, 2); }
+        lagReset(performance.now(), 4000); LAG.step = 0;                   // (🐢 los primeros segundos cargan cosas: no se mide)
         S.playing = true; S.mp = mpMode; S.openBoxAt = null; S.openBoxAt2 = null; S.replant = null; S.scanHits = null; dnReset();
         S.deathPos = null;
         try { const D0 = W().mbweDeaths, dr = D0 && D0[lockMeUid()]; if (dr && isFinite(Number(dr.x)) && isFinite(Number(dr.y))) S.deathPos = { x: Number(dr.x), y: -Number(dr.y), s: Number(dr.s) || 1, v: !!dr.v }; } catch (e) { /* nada */ }   // 💀 (/back después de recargar: la última muerte guardada en el mundo) S.ride = null; try { if (window.mbwAch) window.mbwAch.start(); } catch (e) { /* nada */ }

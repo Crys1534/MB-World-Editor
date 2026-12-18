@@ -311,6 +311,8 @@
                 A(['jl'], tr('config_vol_music', 'Music'), range('music'));
             } else {
                 const cl = o.clouds === false || o.clouds === 'off' ? 'off' : o.clouds === 'fast' ? 'fast' : 'fancy';
+                A(['clock'], tr('pm_autolow', 'Lower graphics automatically when it lags'), check(o.autoLow !== false, set('autoLow')), tr('pm_autolow_tip', 'If the game draws too slowly for a few seconds, the heaviest options are turned down by themselves (armor glint, screen size, shadows...).'));
+                if (o.autoLowPrev && P() && P().restoreQuality) A(null, tr('pm_autolow_was', 'Graphics were lowered because of lag'), btn(tr('pm_autolow_restore', 'Restore'), 'pm-autolow-btn', function () { P().restoreQuality(); fill(); }));
                 A(['clock'], tr('pm_fps', 'Frames per second'), select([['25', '25 fps'], ['30', '30 fps'], ['50', '50 fps (' + tr('pm_fps_game', 'like the game') + ')'], ['60', '60 fps']], String(o.fps || 50), set('fps')), tr('pm_fps_tip', 'How many times per second the screen is drawn. The game itself always runs at 50 steps per second: fewer fps = less work for your device.'));
                 A(['paper'], tr('pm_fps_show', 'Show FPS on screen'), check(o.fpsShow === true, set('fpsShow')));
                 A(['compass'], tr('pm_res', 'Screen size (blocks you see)'), select([['16:9far', tr('pm_res_far', '16:9 Far (32 × 18)')], ['default', tr('pm_res_default', 'Game (18 × 14)')], ['4:3', '4:3 (20 × 15)'], ['16:9', '16:9 (27 × 15)'], ['21:9', tr('pm_res_ultra', '21:9 Ultrawide (35 × 15)')], ['terraria', tr('pm_res_terraria', 'Terraria Style (48 × 27)')]], o.res || '16:9far', set('res')));
