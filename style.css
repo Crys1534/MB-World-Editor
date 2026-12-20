@@ -5015,3 +5015,14 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
     #play-menu .pm-paused { display: none; }
 }
 @media (max-width: 600px) { #play-menu .pm-sideB > .pm-right { display: none; } #play-menu .pm-sideB > .pm-left { width: 100%; } }
+
+/* 👥 La lista de jugadores, SIEMPRE en el mismo lugar (arriba a la derecha), en la pausa y en Opciones, Logros, Mods...
+   Las otras pantallas dejan su lugar a la derecha para no quedar debajo. */
+#play-menu .pm-box > .pm-right { position: fixed; top: 24px; right: 28px; width: 290px; flex: none; max-height: calc(100vh - 48px); overflow-y: auto; z-index: 2; }
+#play-menu .pm-box > .pm-right .pm-players { max-height: none; }
+#play-menu .pm-box:not(.pm-sideB) { width: min(760px, calc(100vw - 380px)); margin-right: 320px; }
+@media (max-width: 900px), (max-height: 480px) {
+    #play-menu .pm-box > .pm-right { top: 10px; right: 10px; width: 250px; max-height: calc(100vh - 20px); }
+    #play-menu .pm-box:not(.pm-sideB) { width: calc(100vw - 290px); margin-right: 260px; max-height: calc(100vh - 20px); }
+}
+@media (max-width: 600px) { #play-menu .pm-box > .pm-right { display: none; } #play-menu .pm-box:not(.pm-sideB) { width: calc(100vw - 20px); margin-right: 0; } }

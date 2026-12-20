@@ -2392,6 +2392,7 @@ window.drawItemIcon = function (ctx, ro, itemId, extras, dx, dy, dw, dh) {
     }
     const spriteKey = window.mobHeadSpriteKey(itemId, extras);      // cabeza de zombie / skeleton / creeper / enderdragon
     if (spriteKey && window.texturesMap && window.texturesMap[spriteKey]) ro = window.texturesMap[spriteKey];
+    if (String(itemId) === 'st' && window.texturesMap && window.texturesMap.sti) ro = window.texturesMap.sti;   // 🥢 el palito como objeto (como bloque se ve distinto)
     // 🛏 una cama como objeto (inventario, cofres, hotbar...): su dibujo de objeto, no el del bloque
     if (/^bed[12]?$/.test(String(itemId)) && window.texturesMap) {
         const TM = window.texturesMap;

@@ -278,7 +278,8 @@ rsd: { x: 0, y: 183 },
  carpet_rainbow: { x: 16, y: 188 },
  magma: { x: 0, y: 181 },
  portal: { x: 0, y: 120 },
- st: { x: 0, y: 218 },   // 🥢 el palito (el de arriba de la etiqueta de nombre)
+ st: { x: 0, y: 26 },    // 🥢 el palito PUESTO como bloque (el dibujo de abajo del cartel en blocks.png)
+ sti: { x: 0, y: 218 },  // 🥢 el palito como objeto (inventario, en la mano, tirado): el de arriba de la etiqueta de nombre
  rnb: { x: 0, y: 117 },
  glow: { x: 0, y: 121 },
  nwb: { x: 0, y: 139 },

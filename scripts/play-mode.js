@@ -347,7 +347,46 @@
     window.mbwPlay.dropStuck = function (i) { const d = S.drops[i]; return d ? dropStuck(d) : null; };
     const BURNS_DROPS = { la: 1, ad: 1 };
     function dropBurns(d) { const x = Math.floor(d.x); return !!(BURNS_DROPS[fg(x, Math.floor(-d.y))] || BURNS_DROPS[fg(x, Math.floor(-d.y + .3))]); }
+    // 🧲 OPTIMIZAR: los objetos iguales tirados juntos (a 1 bloque o menos) se juntan en un solo montón, como en Minecraft
+    //    (hasta 64). Menos cosas que mover, dibujar, guardar y mandar por la red. Cada 1 s, solo quien lleva la partida.
+    function mergeDrops() {
+        if (S.drops.length < 2 || (S.mp && mpFollow())) return;
+        const byCell = new Map();
+        for (let i = 0; i < S.drops.length; i++) {
+            const d = S.drops[i];
+            if (!d || (d.age | 0) < FPS || Math.abs(d.vx) > .5 || Math.abs(d.vy) > 1 || d.pend || simFar(d.x)) continue;
+            const k = d.id + '|' + (d.dmg || 0) + '|' + Math.floor(d.x / 2);
+            let a = byCell.get(k); if (!a) byCell.set(k, a = []); a.push(d);
+        }
+        const gone = new Set();
+        byCell.forEach(function (a) {
+            if (a.length < 2) return;
+            for (let i = 0; i < a.length; i++) {
+                const A = a[i]; if (gone.has(A)) continue;
+                const max = maxStack(A.id); if (A.n >= max) continue;
+                const exA = JSON.stringify(A.ex || {});
+                for (let j = i + 1; j < a.length && A.n < max; j++) {
+                    const B = a[j]; if (gone.has(B) || Math.abs(A.x - B.x) > 1 || Math.abs(A.y - B.y) > 1 || A.n + B.n > max || JSON.stringify(B.ex || {}) !== exA) continue;
+                    A.n += B.n; A.age = Math.min(A.age, B.age); A.born = Math.max(A.born || 0, B.born || 0);
+                    if (B.npcGift) A.npcGift = 1; if (!A.by && B.by) A.by = B.by;
+                    gone.add(B);
+                    if (S.mp && B.nid) mpSend({ tipo: 'juego_tomado', nid: B.nid, n: 0 });
+                    if (S.mp && A.nid) mpSend({ tipo: 'juego_tomado', nid: A.nid, n: A.n });
+                }
+            }
+        });
+        if (gone.size) for (let i = S.drops.length - 1; i >= 0; i--) if (gone.has(S.drops[i])) S.drops.splice(i, 1);
+    }
+    // ✨ las bolitas de experiencia juntas se vuelven una sola (cada una es solo mía: no va por la red)
+    function mergeOrbs() {
+        if (S.orbs.length < 2) return;
+        for (let i = S.orbs.length - 1; i >= 0; i--) {
+            const o = S.orbs[i]; if (!o || o.age < 20) continue;
+            for (let j = i - 1; j >= 0; j--) { const q = S.orbs[j]; if (q && q.age >= 20 && Math.abs(q.x - o.x) < .8 && Math.abs(q.y - o.y) < .8) { q.v += o.v; S.orbs.splice(i, 1); break; } }
+        }
+    }
     function tickDrops() {
+        if (S.tick % FPS === 7) { mergeDrops(); mergeOrbs(); }
         const w = W();
         const srv = isServer(), now = Date.now();
         if (srv && !S.dropsRestored && mpHost()) restoreServerDrops();
@@ -1512,7 +1551,7 @@
         const w = W();
         for (let i = S.orbs.length - 1; i >= 0; i--) {
             const o = S.orbs[i];
-            if (simFar(o.x)) continue;
+            if (simFar(o.x)) { if (++o.age > 300 * FPS) S.orbs.splice(i, 1); continue; }   // (lejos: quietas, pero igual se acaban a los 5 min)
             o.age++;
             const dx = w.worldX - o.x, dy = (w.worldY - .9) - o.y, dist = Math.hypot(dx, dy);
             const alive = !(w.dead > 0) && w.gamemode != 3;
@@ -1555,7 +1594,7 @@
         const w = W();
         for (let i = S.arrows.length - 1; i >= 0; i--) {
             const r = S.arrows[i];
-            if (simFar(r.x)) continue;
+            if (simFar(r.x)) { S.arrows.splice(i, 1); continue; }               // (🏹 una flecha lejos de todos: ya no cuenta, se quita)
             r.age++;
             r.vy += .25; r.vx *= .995;
             r.x += r.vx / 30; r.y += r.vy / 30;
@@ -4509,7 +4548,7 @@
         else for (const id in mbwom.mobs) {
             const m = mbwom.mobs[id];
             if (!m || !m.type) continue;
-            if (m.mbweSp && S.tick % 2 === 0 && despawnCheck(id, m, S.plPos || (S.plPos = allPlPos()))) continue;   // 👻 lejos de todos: desaparece
+            if (S.tick % 2 === 0 && despawnCheck(id, m, S.plPos || (S.plPos = allPlPos()))) continue;   // 👻 lejos de todos los jugadores: desaparece
             if (simFar(m.x, MOB_SIM)) continue;                                  // lejos: quieto (como el juego fuera de pantalla)
             if (S.tick % 10 === 0) tmpOf(id).far = simFar(m.x, 24);
             try { mobTick(id, m); } catch (e) { if (!S.mobErr) { S.mobErr = true; console.warn('play mob', e); } }
@@ -4900,12 +4939,28 @@
     // 👻 Mobs lejanos que desaparecen (como en Minecraft): solo los que salieron de un spawner jugando (los que pusiste en el editor
     // NUNCA desaparecen), y no si tienen nombre o están domesticados. A más de 64 bloques de todos los jugadores: se van ya;
     // entre 32 y 64: poco a poco (1 de cada 800 por paso). Así no se juntan cientos de mobs lejos que nadie ve.
+    //   ➕ También los mobs que ya estaban en el mundo (puestos en el editor), para no sobrecargar el servidor: los monstruos igual
+    //   que los de spawner; los animales solo si quedan a más de 64. NUNCA se van: los que tienen nombre, los domesticados, los
+    //   NPCs, los aldeanos, los jefes (dragón, wither) y los que están muy cerca o tocando un fence o una puerta de fence (corrales).
     const MOB_CAP = 40, DESPAWN_NEAR = 32, DESPAWN_FAR = 64;
+    const NO_DESPAWN = { enderdragon: 1, wither: 1 };
+    function nearFence(id, m) {                                            // (🐄 ¿hay un fence a 2 bloques o menos? se recuerda 5 s)
+        const t = tmpOf(id);
+        if (t.fenceAt != null && S.tick - t.fenceAt < FPS * 5) return t.fence;
+        const bx = Math.floor(Number(m.x)), by = Math.floor(-Number(m.y) + .5);
+        let f = false;
+        for (let dx = -2; dx <= 2 && !f; dx++) for (let dy = -1; dy <= 3 && !f; dy++) if (FENCE[fg(bx + dx, by + dy)]) f = true;
+        t.fenceAt = S.tick; t.fence = f;
+        return f;
+    }
     function despawnCheck(id, m, pls) {
-        if (!m.mbweSp || m.name || m.nameChange || m.tamed) return false;
+        if (m.name || m.nameChange || m.tamed || m.mbweNPC || m.mbweVillager || NO_DESPAWN[m.type]) return false;
         let d = Infinity; const mx = Number(m.x), my = Number(m.y);
         for (let i = 0; i < pls.length; i++) { const dx = mx - pls[i][0], dy = my - pls[i][1]; const dd = Math.sqrt(dx * dx + dy * dy); if (dd < d) d = dd; }
-        if (m.mbweSp === 2 && d <= DESPAWN_FAR) return false;             // (🐷 los animales solo se van si quedan muy lejos de todos)
+        if (d <= DESPAWN_NEAR) return false;
+        const animal = m.mbweSp ? m.mbweSp === 2 : alignment(m) === 'passive';
+        if (animal && d <= DESPAWN_FAR) return false;                     // (🐷 los animales solo se van si quedan muy lejos de todos)
+        if (nearFence(id, m)) return false;                               // (🐄 en un corral: se quedan)
         if (d > DESPAWN_FAR || (d > DESPAWN_NEAR && Math.random() < 1 / 800)) { delete mbwom.mobs[id]; if (S.mp && window.mbwMpPlay && window.mbwMpPlay.mobGone) { try { window.mbwMpPlay.mobGone(id); } catch (e) { /* nada */ } } return true; }
         return false;
     }
