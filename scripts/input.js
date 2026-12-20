@@ -178,6 +178,18 @@ window.addEventListener("keydown", function (event) {
     }
 
     const isCtrl = event.ctrlKey || event.metaKey;
+    // 📋 Si hay TEXTO seleccionado en la página (un mensaje, un nombre...) o se escribe en un cuadro, Ctrl+C / X / V son los del
+    //    navegador: copiar texto normal, sin avisos. Y sin un área de bloques seleccionada tampoco sale "Select an area."
+    if (isCtrl && (event.code === 'KeyC' || event.code === 'KeyX' || event.code === 'KeyV')) {
+        let txt = '';
+        try { txt = String(window.getSelection ? window.getSelection() : '').trim(); } catch (e) { txt = ''; }
+        const ae = document.activeElement;
+        if (txt || (ae && ae.isContentEditable)) return;
+        if (event.code !== 'KeyV' && !(typeof currentTool !== 'undefined' && currentTool === 'move' && selectedMob)) {
+            let has = false; try { has = typeof getSelectionBounds === 'function' && !!getSelectionBounds(); } catch (e) { has = false; }
+            if (!has) return;
+        }
+    }
 
     if (isCtrl && event.code === 'KeyZ') { event.preventDefault(); historyManager.undo(); }
     if (isCtrl && event.code === 'KeyY') { event.preventDefault(); historyManager.redo(); }

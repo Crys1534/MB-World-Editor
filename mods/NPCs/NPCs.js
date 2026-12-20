@@ -138,9 +138,10 @@
     // 👥 jugadores de verdad (yo y los demás) en esta dimensión
     function npcReal() {
         const w = W(), out = [];
-        if (S.playing && !(w.dead > 0) && w.gamemode != 3) out.push({ id: PLAYER_ID, x: Number(w.worldX), y: Number(w.worldY) });
+        let me = 'me'; try { me = localStorage.getItem('mbw_uid') || 'me'; } catch (e) { /* nada */ }
+        if (S.playing && !(w.dead > 0) && w.gamemode != 3) out.push({ id: PLAYER_ID, x: Number(w.worldX), y: Number(w.worldY), uid: me });
         const N = window.mbwMpPlay;
-        if (S.mp && N && N.remotes) Object.keys(N.remotes).forEach(function (k) { const r = remoteOf(RP + k); if (r) out.push({ id: RP + k, x: Number(r.tx), y: Number(r.ty), name: r.name }); });
+        if (S.mp && N && N.remotes) Object.keys(N.remotes).forEach(function (k) { const r = remoteOf(RP + k); if (r) out.push({ id: RP + k, x: Number(r.tx), y: Number(r.ty), name: r.name, uid: (N.remotes[k] && N.remotes[k].uid) || '' }); });
         return out;
     }
     function npcMobOf(key) { for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (isNpc(m) && m.mbweNPC.id === key) return id; } return null; }
@@ -224,6 +225,41 @@
         return (npcRoster()[m.mbweNPC.id] = { n: String(m.mbweNPC.n), sk: String(m.skin || npcSkin()), inv: k.inv, armors: k.armors, sel: 0, fd: Number(m.mbweNPC.fd) || 20, on: 1, s: mbwom.currentScene || 1, back: 0, kills: 0, deaths: 0, born: Date.now(), hp: Number(m.health) || 20 });
     }
     // 🧠 cada segundo, cada uno: recoger, comer, a dónde ir
+    // 💝 GRATITUD: si un jugador le regala algo (lo tira cerca y el NPC lo recoge, o se lo pone en su inventario), el NPC lo recuerda
+    //    (más si es comida). Después, cuando ese jugador anda cerca, de vez en cuando le tira minerales: carbón, hierro, oro,
+    //    topacio y, si le dio mucho, diamantes. Primero de lo que él trae; si no tiene, lo que "encontró". Cada regalo gasta gratitud.
+    //    Se guarda con el mundo: R.thx { uid: puntos }.
+    const NPC_GIFTS = [['cl', 3, 2, 6], ['ii', 4, 1, 3], ['topaz', 5, 1, 2], ['gi', 6, 1, 2], ['dm', 10, 1, 1]];   // [objeto, cuánta gratitud gasta, mín, máx]
+    function npcThank(R, m, uid, item, n) {
+        if (!uid || !R) return;
+        if (!R.thx || typeof R.thx !== 'object') R.thx = {};
+        const pts = (npcFood(item) ? 3 : 1) * Math.max(1, Math.min(16, n | 0));
+        R.thx[uid] = Math.min(60, (Number(R.thx[uid]) || 0) + pts);
+        for (let i = 0; i < 6; i++) addPart({ x: m.x + (Math.random() - .5) * .8, y: -m.y + 1.6 + Math.random() * .4, vx: (Math.random() - .5) * .02, vy: .02 + Math.random() * .02, g: -.0005, life: 30 + (Math.random() * 14 | 0), size: .12, col: i % 2 ? '#ff5d8f' : '#ff9dbb', glow: true });   // (corazoncitos)
+        sndAt('pop', m.x, m.y, { vary: .2 });
+    }
+    function npcHelp(m, d, R, now) {
+        const T = R.thx; if (!T || typeof T !== 'object') return;
+        if (d.giftAt && now < d.giftAt) return;
+        const P = npcReal().filter(function (p) { return p.uid && (Number(T[p.uid]) || 0) >= 3 && Math.abs(p.x - m.x) < 10 && Math.abs(p.y - m.y) < 5; });
+        if (!P.length) { d.giftAt = now + 3000; return; }
+        const p = npcPick(P), pts = Number(T[p.uid]) || 0;
+        const can = NPC_GIFTS.filter(function (g) { return g[1] <= pts; });
+        let g = can[can.length - 1];
+        if (g[0] === 'dm' && Math.random() < .6) g = can[can.length - 2] || g;   // (el diamante: no siempre)
+        if (Math.random() < .35) g = npcPick(can);
+        let n = npcRand(g[2], g[3]);
+        // (de lo suyo, si tiene)
+        let own = 0; for (let i = 0; i < 45 && own < n; i++) { const q = R.inv[i]; if (!isEmpty(q) && q[0] === g[0]) { const k = Math.min(n - own, q[1] | 0); q[1] -= k; own += k; if (q[1] <= 0) R.inv[i] = empty(); } }
+        const dx = p.x - m.x, dy = (-p.y) - (-m.y), h = dy > 0 ? dy + .6 : .6;
+        addDrop(g[0], m.x, m.y - 1.2, n, 0, {}, { vx: Math.max(-4, Math.min(4, dx)) * 3, vy: -Math.sqrt(30 * h) });
+        const gd = S.drops[S.drops.length - 1]; if (gd && gd.id === g[0]) gd.npcGift = 1;
+        T[p.uid] = Math.max(0, pts - g[1]);
+        if (T[p.uid] <= 0) delete T[p.uid];
+        sndAt('pop', m.x, m.y, { vary: .3 });
+        d.npcPlan = { who: p.id, until: now + 6000 };                      // (se queda un ratito con él)
+        d.giftAt = now + npcRand(20000, 40000);
+    }
     function npcThink(id, m) {
         let R = npcRoster()[m.mbweNPC.id];
         if (!R) {                                                          // (ahora llevo yo la partida y no lo tenía: lo anoto)
@@ -241,10 +277,11 @@
         // 🧲 lo que hay en el suelo, cerca: se lo lleva
         let goDrop = null, gd2 = 64;
         for (let j = S.drops.length - 1; j >= 0; j--) {
-            const q = S.drops[j]; if (!q || (q.age | 0) < FPS * .4) continue;
+            const q = S.drops[j]; if (!q || (q.age | 0) < FPS * .4 || q.npcGift) continue;   // (💎 lo que regaló no lo vuelve a tomar)
             const dx = q.x - m.x, dy = q.y - (m.y - .5), dd = dx * dx + dy * dy;
             if (dd < 2.6) {
                 const left = npcGive(R, q.id, q.n, q.dmg, q.ex);
+                if (left < q.n && q.by) npcThank(R, m, q.by, q.id, q.n - left);   // 💝 un regalo de un jugador: lo recuerda
                 if (left < q.n) {
                     q.n = left; if (q.n <= 0) S.drops.splice(j, 1);
                     if (S.mp && q.nid) mpSend({ tipo: 'juego_tomado', nid: q.nid, n: Math.max(0, q.n) });
@@ -261,6 +298,7 @@
         // 🚶 a dónde va: ⚔ peleando, tras el jugador; si no, a lo que hay en el suelo; 🪓⛏📦 lo que esté haciendo; a veces con
         //    un jugador; si no, pasea
         if (npcFightThink(id, m, d, now)) return;
+        if (!d.dig) npcHelp(m, d, R, now);                                 // 💎 ayuda a los que fueron buenos con él
         let go = null;
         if (goDrop && !d.dig && !(d.act && d.act.k === 'mine')) go = { x: goDrop.x, y: goDrop.y, max: 12, min: .3 };   // (minando no se sale del pozo)
         else if (npcActThink(id, m, d, R, now)) return;
@@ -737,10 +775,10 @@
     const npcLast = {};                                                  // (los que vi hace poco: muertos y reapareciendo siguen en la lista)
     function npcList() {
         const R = npcRoster(), out = [], seen = {}, now = Date.now();
-        for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (!isNpc(m) || m.dead > 0) continue; const E = R[m.mbweNPC.id] || m.mbweNPC; if (!E.n || seen[m.mbweNPC.id]) continue; seen[m.mbweNPC.id] = 1; npcLast[m.mbweNPC.id] = { n: E.n, t: now }; out.push({ key: m.mbweNPC.id, mob: id, name: E.n, hp: m.health, fd: E.fd }); }
+        for (const id in mbwom.mobs) { const m = mbwom.mobs[id]; if (!isNpc(m) || m.dead > 0) continue; const E = R[m.mbweNPC.id] || m.mbweNPC; if (!E.n || seen[m.mbweNPC.id]) continue; seen[m.mbweNPC.id] = 1; npcLast[m.mbweNPC.id] = { n: E.n, t: now, sk: String(m.skin || E.sk || '') }; out.push({ key: m.mbweNPC.id, mob: id, name: E.n, hp: m.health, fd: E.fd, sk: String(m.skin || E.sk || '') }); }
         const cap = Math.max(0, Number(npcCfg().n) || 0);                // (nunca más de los que hay configurados: los que se fueron de verdad no se quedan)
-        for (const k in R) { const E = R[k]; if (!seen[k] && E && E.dead && E.on && E.n && out.length < cap) { seen[k] = 1; out.push({ key: k, mob: null, name: E.n, hp: 0, fd: E.fd, dead: true }); } }
-        for (const k in npcLast) { const L = npcLast[k]; if (seen[k]) continue; if (now - L.t < 25000 && out.length < cap) out.push({ key: k, mob: null, name: L.n, hp: 0, dead: true }); else delete npcLast[k]; }
+        for (const k in R) { const E = R[k]; if (!seen[k] && E && E.dead && E.on && E.n && out.length < cap) { seen[k] = 1; out.push({ key: k, mob: null, name: E.n, hp: 0, fd: E.fd, dead: true, sk: String(E.sk || '') }); } }
+        for (const k in npcLast) { const L = npcLast[k]; if (seen[k]) continue; if (now - L.t < 25000 && out.length < cap) out.push({ key: k, mob: null, name: L.n, hp: 0, dead: true, sk: L.sk || '' }); else delete npcLast[k]; }
         return out;
     }
     // 🖥 en la lista de servidores: cuántos NPCs se suman (el anfitrión de la sala lo pone en la sala)
@@ -752,6 +790,7 @@
         hostView: function () { return !S.mp || roomHost() || mpHost() || isAdminMe(); },     // (👑 solo el anfitrión sabe que son NPCs)
         canEdit: function () { return S.playing && (!S.mp || mpHost()) && (!S.mp || roomHost() || isAdminMe() || mpHost()); },   // (🎒 su inventario: quien lleva la partida)
         rec: function (key) { return npcRoster()[key] || null; },
+        thank: function (key, uid, item, n) { const R = npcRoster()[key], mid = npcMobOf(key); if (R && mid) npcThank(R, mbwom.mobs[mid], uid, item, n); },   // (🎒 se lo dieron desde su inventario)
         changed: function (key) { const mid = npcMobOf(key); const R = npcRoster()[key]; if (mid && R) { npcEquip(R); npcSync(mbwom.mobs[mid]); } if (typeof worldDirty !== 'undefined') worldDirty = true; },
         tick: function () { const t = S.tick; S.tick = FPS * 2 * 1000 + 11; try { tickNpcs(); } finally { S.tick = t; } },
         think: function (id) { const m = mbwom.mobs[id]; if (isNpc(m)) npcThink(id, m); },

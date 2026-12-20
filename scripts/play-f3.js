@@ -1,5 +1,5 @@
 // =====================================================================
-// 🐞 BETTER F3 (mod)
+// 🐞 F3: PANTALLA DE INFORMACIÓN (parte normal del Modo Jugar; antes era el mod Better F3)
 // Parte del Modo Jugar (scripts/play-mode.js): usa su estado y sus funciones con window.mbwPlayK (K).
 // Basado en el mod "Better F3" de Mine Blocks (main.js de melonbrick) que dio Crystal: jugando, F3 muestra / esconde
 // la pantalla de información, como el F3 de Minecraft:
@@ -139,11 +139,11 @@
         if (F3.on && !F3.raf) F3.raf = requestAnimationFrame(frame);
     }
     (K.MI.keyHandlers = K.MI.keyHandlers || []).push(function (e) {   // F3 (play-mode.js: onKeyDown)
-        if ((e.code !== 'F3' && e.key !== 'F3') || !modOn('betterf3')) return false;
+        if ((e.code !== 'F3' && e.key !== 'F3') ) return false;
         if (!e.repeat) set(!F3.on);
         return true;
     });
-    setInterval(function () { if (F3.on && (!S.playing || !modOn('betterf3'))) { F3.on = false; if (F3.el) F3.el.style.display = 'none'; } }, 500);
+    setInterval(function () { if (F3.on && !S.playing) { F3.on = false; if (F3.el) F3.el.style.display = 'none'; } }, 500);
 
     window.mbwBetterF3 = { on: function () { return F3.on; }, set: set, text: function () { try { ensure(); update(); } catch (e) { /* nada */ } return F3.el ? F3.el.innerText : ''; }, stats: stats };
 })();

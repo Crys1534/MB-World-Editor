@@ -712,7 +712,7 @@
         // (los que están en la sala pero no jugando: en el editor)
         (Array.isArray(window.roomPlayers) ? window.roomPlayers : []).forEach(function (p) { if (!p || !p.uid || seen[p.uid]) return; seen[p.uid] = 1; out.push({ name: p.name || p.username || 'Player', uid: p.uid, online: true, editing: true, ping: 0 }); });
         // 🤖 (mod NPCs) los que andan por aquí: como uno más (solo el anfitrión sabe que son NPCs)
-        try { const NL = window.mbwPlay && window.mbwPlay.npc && window.mbwPlay.npc.on() ? window.mbwPlay.npc.list() : []; NL.forEach(function (q) { out.push({ name: q.name, uid: 'npc:' + q.key, online: true, npc: true, ping: 25 + (q.key.charCodeAt(q.key.length - 1) % 60) }); }); } catch (e) { /* nada */ }
+        try { const NL = window.mbwPlay && window.mbwPlay.npc && window.mbwPlay.npc.on() ? window.mbwPlay.npc.list() : []; NL.forEach(function (q) { out.push({ name: q.name, uid: 'npc:' + q.key, online: true, npc: true, sk: q.sk || '', ping: 25 + (q.key.charCodeAt(q.key.length - 1) % 60) }); }); } catch (e) { /* nada */ }
         const P = (mbwom.world && mbwom.world.mbwePlayers) || {};
         Object.keys(P).forEach(function (u) { if (seen[u]) return; seen[u] = 1; const og = (mbwom.world && mbwom.world.mbweOffline) ? mbwom.world.mbweOffline[u] : null; out.push({ name: P[u].name || 'Player', uid: u, online: false, last: P[u].last || 0, sk: (og && og.sk) || '' }); });
         // 👥 servidor permanente: también los de su lista guardada en línea (todos los que alguna vez entraron)
@@ -820,7 +820,7 @@
             if (r.mx && !r.iv && window.mbwMMX && window.mbwMMX.drawRemote && window.mbwMMX.drawRemote(c2, r.mx, r.h)) { /* 🎮 X o Zero */ }
             else {
             r.swD = (Number(r.swD) || 0) + ((Number(r.sw) || 0) - (Number(r.swD) || 0)) * .25;   // (el giro, suavecito)
-            if (r.swD > .02 && window.mbwPlay && window.mbwPlay.swimPose) window.mbwPlay.swimPose(c2, r.fl, ph, r.swD);   // 🏊 nadando (mod Let's Swimm)
+            if (r.swD > .02 && window.mbwPlay && window.mbwPlay.swimPose) window.mbwPlay.swimPose(c2, r.fl, ph, r.swD);   // 🏊 nadando (mod Let's Swim)
             else if (r.fl) c2.scale(-1, 1);
             if (r.h) c2.globalAlpha = 0.85;
             const sk = r.sk && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(r.sk) : null, sheet = sk || frank;   // (su skin, si eligió una)

@@ -356,7 +356,7 @@
                         ${desc}
                     </div>
                     <div class="srv-actions">
-                        <button type="button" class="srv-go srv-go-open ss-open" data-ss="${k}">JOIN</button>
+                        <button type="button" class="srv-go srv-go-join ss-open" data-ss="${k}">${esc(tr('srv_join', 'JOIN'))}</button>
                     </div>
                 </div>`;
         });

@@ -153,13 +153,14 @@ window.loadPublicServers = function() {
             // (todo lo que viene de otras personas se limpia antes de ponerlo en la página: nombre, mapa, descripción, foto, id)
             const esc = (v) => String(v == null ? '' : v).replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
             const sid = esc(id);
+            const tmsg2 = (k, fb) => (typeof window.tmsg === 'function' ? window.tmsg(k, fb) : fb);
             let buttonConfig = "";
             if (isAlreadyJoined) {
-                buttonConfig = `<button class="srv-go srv-go-joined" disabled>JOINED</button>`;
+                buttonConfig = `<button class="srv-go srv-go-joined" disabled>${esc(tmsg2('srv_joined', 'JOINED'))}</button>`;
             } else if (isFull) {
-                buttonConfig = `<button class="srv-go srv-go-full" disabled>FULL</button>`;
+                buttonConfig = `<button class="srv-go srv-go-full" disabled>${esc(tmsg2('srv_full', 'FULL'))}</button>`;
             } else {
-                buttonConfig = `<button class="mp-join-btn srv-go srv-go-join" data-room="${sid}">JOIN</button>`;
+                buttonConfig = `<button class="mp-join-btn srv-go srv-go-join" data-room="${sid}">${esc(tmsg2('srv_join', 'JOIN'))}</button>`;
             }
 
             const rawThumb = String(s.mapThumb || '');

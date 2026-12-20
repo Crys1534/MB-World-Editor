@@ -1543,12 +1543,18 @@
             b.title = String(it[0]);
         }
         b.addEventListener('click', function () { pick(key); });
+        // 🖱 también se puede ARRASTRAR un objeto a cualquier casilla (de los dos inventarios)
+        if (!isEmpty(it)) { b.draggable = true; b.addEventListener('dragstart', function (e) { V.drag = key; try { e.dataTransfer.setData('text/plain', key); e.dataTransfer.effectAllowed = 'move'; } catch (er) { /* nada */ } }); }
+        b.addEventListener('dragover', function (e) { if (V.drag) { e.preventDefault(); b.classList.add('drop'); } });
+        b.addEventListener('dragleave', function () { b.classList.remove('drop'); });
+        b.addEventListener('drop', function (e) { e.preventDefault(); const a = V.drag; V.drag = null; if (a && a !== key) { V.sel = null; moveBetween(a, key); render(); } });
+        b.addEventListener('dragend', function () { V.drag = null; });
         return b;
     }
     const side = (key) => (key && key[0] === 'm') ? 'me' : 'them';
-    // tocar una casilla: si ya había una elegida del OTRO lado, se pasan las cosas entre las dos
+    // tocar una casilla: si ya había otra elegida (de cualquier lado), lo de esa se pasa a esta (se juntan o se cambian)
     function pick(key) {
-        if (V.sel && V.sel !== key && side(V.sel) !== side(key)) { const a = V.sel; V.sel = null; moveBetween(a, key); render(); return; }
+        if (V.sel && V.sel !== key) { const a = V.sel; V.sel = null; moveBetween(a, key); render(); return; }
         V.sel = V.sel === key ? null : key; render();
     }
     function itemAt(key) {
@@ -1563,10 +1569,14 @@
     function setMine(i, it) { const l = myInv(); if (!l) return; l[i] = isEmpty(it) ? empty() : JSON.parse(JSON.stringify(it)); mineChanged(); }
     const sameKind = (a, b) => !isEmpty(a) && !isEmpty(b) && a[0] === b[0] && !(Number(a[2]) || 0) && !(Number(b[2]) || 0) && JSON.stringify(a[3] || {}) === JSON.stringify(b[3] || {});
     // pasar de una casilla a otra (de su inventario al mío o al revés): se juntan si son iguales; si no, se cambian
+    function thankNpc(it) {                                              // 💝 (mod NPCs) se lo di a un NPC: lo recuerda
+        try { if (isNpcUid(V.uid) && !isEmpty(it) && window.mbwPlay && window.mbwPlay.npc && window.mbwPlay.npc.thank) window.mbwPlay.npc.thank(V.uid.slice(4), myUid(), it[0], Number(it[1]) || 1); } catch (e) { /* nada */ }
+    }
     function moveBetween(from, to) {
         if (!V.inv) return;
         const A = itemAt(from), B = itemAt(to);
         if (isEmpty(A) && isEmpty(B)) return;
+        if (from[0] === 'm' && to[0] !== 'm' && Number(mbwom.world.gamemode) !== 1) thankNpc(A);
         const put = function (key, it) { if (key[0] === 'm') setMine(Number(key.slice(1)), it); else setSlot(key, it); };
         const armorOk = function (key, it) { return key[0] !== 'a' || fitsArmor(Number(key.slice(1)), it); };
         if (sameKind(A, B) && to[0] !== 'a') {
@@ -1602,8 +1612,8 @@
         for (let i = 0; i < 9; i++) { const s = slot(L[i], 'm' + i); s.classList.add('miv-hot'); mg.appendChild(s); }
         const it = itemAt(V.sel);
         const mineSel = side(V.sel) === 'me';
-        el.querySelector('.miv-sel').textContent = V.sel ? ((mineSel ? '👜 ' : '') + (isEmpty(it) ? tr('miv_empty_slot', 'Empty slot') : String(it[0]) + (Number(it[1]) > 1 ? ' ×' + it[1] : '')) + '  ·  ' + tr('miv_then', 'now tap a slot on the other side to move it'))
-            : tr('miv_pick2', 'Tap a slot, then a slot on the other side to move things between the two inventories.');
+        el.querySelector('.miv-sel').textContent = V.sel ? ((mineSel ? '👜 ' : '') + (isEmpty(it) ? tr('miv_empty_slot', 'Empty slot') : String(it[0]) + (Number(it[1]) > 1 ? ' ×' + it[1] : '')) + '  ·  ' + tr('miv_then2', 'now tap the slot where it goes'))
+            : tr('miv_pick3', 'Tap a slot and then any other slot to move it there (or drag it), in either inventory.');
         const mine = mineSel ? it : myHand();
         el.querySelector('.miv-del').textContent = '🗑 ' + tr('miv_del', 'Remove');
         el.querySelector('.miv-take').textContent = '📥 ' + tr('miv_take', 'Take it');
@@ -1636,12 +1646,12 @@
             const f = firstFree(); if (f < 0 || isEmpty(it)) return;
             const i = Number(V.sel.slice(1));
             setSlot('i' + f, it);
-            if (Number(mbwom.world.gamemode) !== 1) setMine(i, null);
+            if (Number(mbwom.world.gamemode) !== 1) { setMine(i, null); thankNpc(it); }
             V.sel = null;
         } else if (what === 'give') {
             const h = myHand(); if (isEmpty(h)) return;
             setSlot(V.sel, JSON.parse(JSON.stringify(h)));
-            const w = mbwom.world; if (Number(w.gamemode) !== 1) w.inventoryList[w.selectedInventoryItem | 0] = empty();
+            const w = mbwom.world; if (Number(w.gamemode) !== 1) { thankNpc(h); w.inventoryList[w.selectedInventoryItem | 0] = empty(); }
             if (window.mbwPlay && window.mbwPlay.hudDirty) window.mbwPlay.hudDirty();
         }
         render();

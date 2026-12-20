@@ -278,14 +278,15 @@
     (function () { const sync = function () { const c = document.getElementById('play-vibrate-toggle'); if (c) { let v = true; try { v = localStorage.getItem(VIB_KEY) !== '0'; } catch (e) { /* nada */ } c.checked = v; } }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync(); })();
 
     // ------------------------------------------------------------------ objetos tirados en el suelo
-    function addDrop(id, x, y, count, dmg, extras, vel) {
+    function addDrop(id, x, y, count, dmg, extras, vel, by) {
         if (!id || id === 'air' || id === 'na' || !(count > 0)) return;
         const o = { id: String(id), n: count | 0, dmg: dmg || 0, ex: extras || {}, x: x, y: y, vx: vel ? vel.vx : migSpeed(4 * Math.random() - 2), vy: vel ? vel.vy : migSpeed(-4), age: 0, born: Date.now() };
+        if (by) o.by = String(by).slice(0, 64);                          // (quién lo tiró: los 🤖 NPCs agradecen los regalos)
         S.drops.push(o);
         // 🎮 multijugador: todos ven el objeto (con un número para saber cuál es) y cae igual en todas las pantallas
         if (S.mp && window.mbwMpPlay) { o.nid = window.mbwMpPlay.myId() + ':' + S.dropBase + ':' + (++S.dropSeq); mpSend({ tipo: 'juego_suelta', d: packDrop(o) }); }
     }
-    const packDrop = (o, sc) => ({ nid: o.nid, id: o.id, n: o.n, dmg: o.dmg, ex: o.ex, x: o.x, y: o.y, vx: o.vx, vy: o.vy, age: o.age | 0, born: o.born || Date.now(), s: sc || mbwom.currentScene || 1 });
+    const packDrop = (o, sc) => { const p = { nid: o.nid, id: o.id, n: o.n, dmg: o.dmg, ex: o.ex, x: o.x, y: o.y, vx: o.vx, vy: o.vy, age: o.age | 0, born: o.born || Date.now(), s: sc || mbwom.currentScene || 1 }; if (o.by) p.by = o.by; return p; };
     // 🖥 SERVIDORES: los objetos tirados duran 24 horas (cada uno cuenta su propio tiempo, desde que cayó) y se guardan con el
     //   mundo del servidor (mbweDrops), así siguen ahí aunque el servidor se cierre y se vuelva a abrir. Fuera de un servidor:
     //   como en el juego, 5 minutos.
@@ -858,7 +859,7 @@
             else if (bd(fg(bx, by - 1), 'walkThroughBlockHit') != null) w.worldY += .5;
         } else P.suffocate = 0;
         swimCheck(w, P, bx, by);
-        const dS = S.swimming ? .6 : 0;                               // (encantamiento Depth Strider: no incluido; 🏊 Let's Swimm nada más rápido, y ⚡ más con doble toque)
+        const dS = S.swimming ? .6 : 0;                               // (encantamiento Depth Strider: no incluido; 🏊 Let's Swim nada más rápido, y ⚡ más con doble toque)
         [1, 2].forEach(function (o) {                             // corriente del agua
             const k = key(bx, by + o);
             if (mbwom.water && mbwom.water[k] && !w.fly) {
@@ -906,7 +907,7 @@
         const head2 = fg(bx, by + 2);
         if (head2 === 'sw' || head2 === 'wr' && (!(mbwom.water && mbwom.water[key(bx, by + 2)]) || getWater(bx, by + 2)[0] >= 9 || getWater(bx, by + 2)[1] >= 9)) {
             P.startUnderwaterTimer = 5;
-            P.airTimer -= modOn('swim') ? 2 : 1;                       // (🏊 Let's Swimm: el aire se acaba el doble de rápido)
+            P.airTimer -= modOn('swim') ? 2 : 1;                       // (🏊 Let's Swim: el aire se acaba el doble de rápido)
             if (effLv('waterbreathing')) { P.airTimer = 60; w.air = 11; }        // (poción de respirar bajo el agua)
             if (P.airTimer <= 0) { P.airTimer = 60; if (!(w.air > 0)) ouch(1, 1, 'water'); else w.air--; hud.dirty = true; }
             P.inWater = true;
@@ -980,8 +981,8 @@
             if (w.gamemode == 1 && w.fly && key2('down')) w.ySpeed -= migAcc(30, .7);
             // 🦘 (mod Double Jump) en el aire, volver a presionar saltar = otro salto (uno solo hasta tocar el suelo)
             const upNow = !!key2('up');
-            if (!P.falling) P.djUsed = false;
-            else if (upNow && !P.upPrev && !P.djUsed && c && modOn('doublejump')) { if (doubleJump(w, P, bx, by)) P.djTop = -w.worldY; }   // (mods/doublejump)
+            if (!P.falling) { P.djUsed = false; P.djInf = false; }
+            else if (upNow && !P.upPrev && (!P.djUsed || P.djInf) && c && modOn('doublejump')) { if (doubleJump(w, P, bx, by)) P.djTop = -w.worldY; }   // (mods/doublejump)
             if (P.djUsed && P.djTop != null) P.djTop = Math.max(P.djTop, -w.worldY);
             P.upPrev = upNow;
             if (mmxActive()) mmxStep(w, P, bx, by);                   // 🎮 (mod MegaMan X) correr, dash, saltar, pared
@@ -2503,6 +2504,7 @@
     window.mbwPlay.addDrop = function (id, x, y, n) { addDrop(id, x, y, n || 1, 0, {}); };
     // 🎯 TIRAR UN OBJETO hacia donde está el cursor: más lejos entre más lejos esté el cursor, pero nunca más allá del alcance
     //    del jugador (5 bloques). Sin mouse (celular) cae enfrente, como antes. (También lo usa el inventario: tirar fuera de la ventana.)
+    function myGiverId() { try { return localStorage.getItem('mbw_uid') || 'me'; } catch (e) { return 'me'; } }   // (quién soy, para los regalos a los NPCs)
     function tossDrop(id, n, dmg, ex, cx, cy) {
         const w = W(), sx = Number(w.worldX), sy = -Number(w.worldY) + 1.2;   // (sale de la mano: y hacia ARRIBA)
         let vel = null;
@@ -2517,7 +2519,7 @@
                 if (S.p) S.p.xScale = dx < 0 ? 1 : -1;
             }
         }
-        addDrop(id, vel ? sx : sx + (S.p.xScale < 0 ? 1.2 : -1.2), -sy, n, dmg, ex, vel);
+        addDrop(id, vel ? sx : sx + (S.p.xScale < 0 ? 1.2 : -1.2), -sy, n, dmg, ex, vel, myGiverId());
         if (S.drops.length) S.drops[S.drops.length - 1].age = -40;           // (que no lo recoja de inmediato)
     }
     window.mbwPlay.tossItem = function (id, n, dmg, ex, cx, cy) { if (!S.playing) return false; tossDrop(id, n || 1, dmg || 0, ex || {}, cx, cy); return true; };
@@ -2816,7 +2818,7 @@
         if (typeof mbwom.mobs !== 'object' || !mbwom.mobs) { mbwom.mobs = {}; w['mobs' + n] = mbwom.mobs; }
         const st = S.dimStash[n] || {}; delete S.dimStash[n];
         S.drops = st.drops || []; S.orbs = st.orbs || []; S.falling = st.falling || []; S.arrows = st.arrows || [];
-        S.tmp = new Map(); S.liqFresh = new Set(); S.sandCheck = new Map(); S.leafQ = new Map(); S.parts = []; S.wetWas = {}; S.spawnT = new Map(); S.spawnOn = new Set(); S.rsOn = new Map(); S.rsReady = false;
+        S.tmp = new Map(); S.liqFresh = new Set(); S.sandCheck = new Map(); S.leafQ = new Map(); S.leafForce = new Set(); S.parts = []; S.wetWas = {}; S.spawnT = new Map(); S.spawnOn = new Set(); S.rsOn = new Map(); S.rsReady = false;
         // a dónde llega (Game.usePortal): Overworld = donde se entró al portal (o el spawn); Nether = mitad del mundo, y 30; End = un sexto, y 53
         const wd = dimWidth();
         let to;
@@ -4692,7 +4694,8 @@
             if (at > S.tick) continue;
             S.leafQ.delete(k);
             const i = k.indexOf(','), x = +k.slice(0, i), y = +k.slice(i + 1), t = fg(x, y);
-            if (!isLeaf(t) || logNear(x, y)) continue;               // ya no está, o todavía tiene un tronco cerca
+            const forced = !!(S.leafForce && S.leafForce.delete(k));        // (🪓 mod Tree Capitator: hojas del árbol talado, aunque haya otro árbol al lado)
+            if (!isLeaf(t) || (!forced && logNear(x, y))) continue;  // ya no está, o todavía tiene un tronco cerca
             setBlock(x, y, null);
             for (let n = 0; n < 7; n++) addPart({ x: x + Math.random(), y: y + Math.random(), vx: (Math.random() - .5) * .04, vy: -Math.random() * .03, g: .004, life: 26 + (Math.random() * 18 | 0), size: .09, col: n % 2 ? '#3f8f2c' : '#5fb240' });
             if (Math.random() < 1 / 20) addDrop('sl', x + .5, -y - .5, 1, 0, {});
@@ -6763,7 +6766,7 @@
         c2.restore();
     }
     window.mbwPlay.drawHeld = drawHeld;
-    // 🏊 (mod Let's Swimm) el dibujo acostado boca abajo: la cabeza hacia donde nada, a la altura del cuerpo (también los demás jugadores)
+    // 🏊 (mod Let's Swim) el dibujo acostado boca abajo: la cabeza hacia donde nada, a la altura del cuerpo (también los demás jugadores)
     //    t: 0 = de pie … 1 = acostado (el paso de uno a otro se ve girando poco a poco)
     function swimPose(c2, right, ph, t) {
         t = t == null ? 1 : Math.max(0, Math.min(1, Number(t) || 0));
@@ -6957,7 +6960,7 @@
             // objetos en el suelo
             dropIn: function (o) {
                 if (!S.playing || !o || !o.nid || dropIdx(o.nid) >= 0) return;
-                const d = { nid: String(o.nid), id: String(o.id), n: o.n | 0, dmg: o.dmg || 0, ex: o.ex || {}, x: Number(o.x), y: Number(o.y), vx: Number(o.vx) || 0, vy: Number(o.vy) || 0, age: o.age | 0, born: Number(o.born) || Date.now() };
+                const d = { nid: String(o.nid), id: String(o.id), n: o.n | 0, dmg: o.dmg || 0, ex: o.ex || {}, x: Number(o.x), y: Number(o.y), vx: Number(o.vx) || 0, vy: Number(o.vy) || 0, age: o.age | 0, born: Number(o.born) || Date.now() }; if (o.by) d.by = String(o.by).slice(0, 64);
                 const sc = Number(o.s) || 0;
                 // (un objeto que cayó en otra dimensión se guarda para cuando vaya allá)
                 if (sc && sc !== (mbwom.currentScene || 1)) { S.dimStash = S.dimStash || {}; const b = S.dimStash[sc] = S.dimStash[sc] || {}; b.drops = b.drops || []; if (!b.drops.some(function (q) { return q.nid === d.nid; })) b.drops.push(d); return; }

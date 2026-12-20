@@ -3,6 +3,14 @@
 // ==========================================
 const i18n = {
     en: {
+        "pm_ach_tap": "Point at or tap an achievement to see it.",
+        "pm_ach_got": "Unlocked",
+        "pm_ach_locked": "Not unlocked yet",
+        "miv_then2": "now tap the slot where it goes",
+        "miv_pick3": "Tap a slot and then any other slot to move it there (or drag it), in either inventory.",
+        "srv_join": "JOIN",
+        "srv_joined": "JOINED",
+        "srv_full": "FULL",
         "play_autolow1": "🐢 Lag: graphics lowered (Pause > Options > Graphics)",
         "play_autolow2": "🐢 Still lagging: graphics lowered even more",
         "pm_autolow": "Lower graphics automatically when it lags",
@@ -714,7 +722,7 @@ const i18n = {
         "mod_myzone_d": "A shop to buy protection blocks with XP levels (5x5, 10x10, 20x20). Nobody else can break or place blocks in your zone.",
         "mod_orange": "Annoying Orangen't",
         "mod_orange_d": "Your health and hunger bars show exactly how much the food in your hand restores. Golden apples work like in Minecraft, and you can craft the Enchanted Golden Apple (8 gold blocks + 1 apple).",
-        "mod_swim": "Let's Swimm",
+        "mod_swim": "Let's Swim",
         "mod_swim_d": "Swim lying face down and faster in the water. Your air runs out twice as fast.",
         "mod_morefuel": "More Fuel",
         "mod_morefuel_d": "Everything made only of wood, sticks or bamboo burns in the furnace.",
@@ -2108,6 +2116,14 @@ const i18n = {
 	
 	
     es: {
+        "pm_ach_tap": "Pasa el mouse o toca un logro para verlo.",
+        "pm_ach_got": "Conseguido",
+        "pm_ach_locked": "Todavía no",
+        "miv_then2": "ahora toca la casilla donde va",
+        "miv_pick3": "Toca una casilla y luego cualquier otra para moverlo ahí (o arrástralo), en cualquiera de los dos inventarios.",
+        "srv_join": "ENTRAR",
+        "srv_joined": "DENTRO",
+        "srv_full": "LLENO",
         "play_autolow1": "🐢 Lag: se bajaron los gráficos (Pausa > Opciones > Gráficos)",
         "play_autolow2": "🐢 Sigue lento: se bajaron aún más los gráficos",
         "pm_autolow": "Bajar los gráficos solo cuando hay lag",
@@ -2819,7 +2835,7 @@ const i18n = {
         "mod_myzone_d": "Una tienda para comprar bloques de protección con niveles de XP (5x5, 10x10, 20x20). Nadie más puede romper ni poner bloques en tu zona.",
         "mod_orange": "Annoying Orangen't",
         "mod_orange_d": "Tus barras de vida y hambre muestran exactamente cuánto recupera la comida que tienes en la mano. Las manzanas doradas funcionan como en Minecraft y puedes craftear la manzana dorada encantada (8 bloques de oro + 1 manzana).",
-        "mod_swim": "Let's Swimm",
+        "mod_swim": "Let's Swim",
         "mod_swim_d": "Nada acostado boca abajo y más rápido en el agua. El oxígeno se acaba el doble de rápido.",
         "mod_morefuel": "More Fuel",
         "mod_morefuel_d": "Todo lo que está hecho solo de madera, palos o bambú sirve de combustible en el horno.",
@@ -4213,6 +4229,14 @@ const i18n = {
 	
 	
 	pt: {
+        "pm_ach_tap": "Passe o mouse ou toque em uma conquista para vê-la.",
+        "pm_ach_got": "Conquistado",
+        "pm_ach_locked": "Ainda não",
+        "miv_then2": "agora toque o espaço para onde vai",
+        "miv_pick3": "Toque um espaço e depois qualquer outro para movê-lo (ou arraste), em qualquer um dos dois inventários.",
+        "srv_join": "ENTRAR",
+        "srv_joined": "DENTRO",
+        "srv_full": "CHEIO",
         "play_autolow1": "🐢 Lag: gráficos reduzidos (Pausa > Opções > Gráficos)",
         "play_autolow2": "🐢 Ainda lento: gráficos reduzidos ainda mais",
         "pm_autolow": "Reduzir os gráficos sozinho quando houver lag",
@@ -4924,7 +4948,7 @@ const i18n = {
         "mod_myzone_d": "Uma loja para comprar blocos de proteção com níveis de XP (5x5, 10x10, 20x20). Ninguém mais pode quebrar ou colocar blocos na sua zona.",
         "mod_orange": "Annoying Orangen't",
         "mod_orange_d": "Suas barras de vida e fome mostram exatamente quanto a comida na sua mão recupera. As maçãs douradas funcionam como no Minecraft e você pode craftar a maçã dourada encantada (8 blocos de ouro + 1 maçã).",
-        "mod_swim": "Let's Swimm",
+        "mod_swim": "Let's Swim",
         "mod_swim_d": "Nade deitado de bruços e mais rápido na água. Seu ar acaba duas vezes mais rápido.",
         "mod_morefuel": "More Fuel",
         "mod_morefuel_d": "Tudo que é feito só de madeira, gravetos ou bambu queima na fornalha.",

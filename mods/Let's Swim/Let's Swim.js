@@ -1,5 +1,5 @@
 // =====================================================================
-// 🏊 Let's Swimm
+// 🏊 Let's Swim
 // Parte del Modo Jugar (scripts/play-mode.js): usa su estado y sus funciones con window.mbwPlayK (K).
 // Lo de otros mods que no es función (tablas, números) se lee como MI.nombre.
 // =====================================================================
@@ -11,7 +11,7 @@
         S, fg, hud, migSpeed, modOn
     } = K;
 
-    // ------------------------------------------------------------------ 🏊 Let's Swimm
+    // ------------------------------------------------------------------ 🏊 Let's Swim
     //  · nadar normal: moverte dentro del agua · ⚡ nadar rápido: doble toque a la flecha (como para correr) estando en el agua
     //  · el jugador pasa de estar de pie a acostado poco a poco (y al revés al salir), y mientras nada cambia entre el cuadro
     //    de saltar y el de caminar (más rápido al nadar rápido)

@@ -64,7 +64,6 @@
         let st;
         if (!p.online) st = agoText(p.last);
         else if (p.editing) st = '✏️ ' + tr('pm_in_editor', 'In the editor');
-        else if (npcV) st = '🤖 ' + tr('pm_role_npc', 'NPC');
         else if (p.host) st = tr('pm_role_host', 'Host') + (p.me ? '' : ' · ' + tr('pm_role_playing', 'Playing'));
         else st = tr('pm_role_playing', 'Playing') + (p.ping && !p.me ? ' · ' + p.ping + ' ms' : '');
         info.appendChild(el('div', 'pm-pl-sub', st));
@@ -189,35 +188,67 @@
         tabTimer = setInterval(function () { if (root && root.style.display !== 'none') playerRows(pl, true); }, 2000);
         const first = left.querySelector('button'); if (first && !document.body.classList.contains('is-touch')) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) { /* nada */ } }, 0);
     }
-    // 🏆 Logros de todos los que alguna vez jugaron en este mundo, de más a menos. Clic en un jugador = ver cuáles tiene.
-    let achOpen = null;
+    // 🏆 Logros (rediseño compacto): arriba, la fila de jugadores de más a menos (#, cabeza, nombre y cuántos tiene); abajo,
+    //    los logros del que está elegido como casillas con su ícono (los que no tiene, apagados) y, al pasar o tocar una,
+    //    su nombre y cuándo lo ganó en la línea de abajo.
+    let achOpen = null, achPick = -1;
     function achList() {
         const A = window.mbwAch, box = el('div', 'pm-ach');
         const me = localStorage.getItem('mbw_uid') || 'local';
         const list = A.ranking();
-        if (achOpen == null) achOpen = me;
-        if (!list.length) box.appendChild(el('div', 'pm-pl-note', tr('pm_ach_none', 'Nobody has achievements yet.')));
+        if (!list.length) { box.appendChild(el('div', 'pm-pl-note', tr('pm_ach_none', 'Nobody has achievements yet.'))); return box; }
+        if (achOpen == null || !list.some(function (r) { return r.uid === achOpen; })) achOpen = list.some(function (r) { return r.uid === me; }) ? me : list[0].uid;
+        const skins = {};
+        try { ((M() && M().playerList) ? M().playerList() : []).forEach(function (p) { if (p && p.uid && p.sk) skins[p.uid] = p.sk; }); } catch (e) { /* nada */ }
+        if (!skins[me] && P() && P().skin) skins[me] = P().skin();
+        // 👥 la fila de jugadores
+        const strip = el('div', 'pm-ach-people');
         list.forEach(function (r, n) {
-            const row = el('button', 'pm-ach-row' + (r.uid === me ? ' me' : '') + (achOpen === r.uid ? ' open' : ''));
-            row.type = 'button';
-            row.appendChild(el('span', 'pm-ach-pos', '#' + (n + 1)));
-            row.appendChild(el('span', 'pm-ach-name', r.name + (r.uid === me ? ' (' + tr('pm_you', 'you') + ')' : '')));
-            row.appendChild(el('span', 'pm-ach-num', r.count + ' / ' + A.count));
-            const bar = el('span', 'pm-ach-bar'); const fill = el('i'); fill.style.width = Math.round(100 * r.count / A.count) + '%'; bar.appendChild(fill); row.appendChild(bar);
-            row.addEventListener('click', function () { achOpen = achOpen === r.uid ? '' : r.uid; show('ach'); });
-            box.appendChild(row);
-            if (achOpen === r.uid) {
-                const g = el('div', 'pm-ach-grid');
-                for (let i = 0; i < A.count; i++) {
-                    const has = !!(r.a && r.a[i]);
-                    const t = el('div', 'pm-ach-it' + (has ? ' got' : ''));
-                    t.appendChild(el('span', 'pm-ach-ic', has ? A.icon(i) : '🔒'));
-                    t.appendChild(el('span', 'pm-ach-tx', A.name(i)));
-                    g.appendChild(t);
-                }
-                box.appendChild(g);
-            }
+            const c = el('button', 'pm-ach-chip' + (achOpen === r.uid ? ' on' : '') + (r.uid === me ? ' me' : ''));
+            c.type = 'button';
+            c.appendChild(el('span', 'pm-ach-pos', n < 3 ? ['🥇', '🥈', '🥉'][n] : '#' + (n + 1)));
+            c.appendChild(headCv({ sk: skins[r.uid] || '' }));
+            const t = el('span', 'pm-ach-who');
+            t.appendChild(el('b', null, r.name + (r.uid === me ? ' (' + tr('pm_you', 'you') + ')' : '')));
+            t.appendChild(el('small', null, r.count + ' / ' + A.count));
+            c.appendChild(t);
+            c.addEventListener('click', function () { achOpen = r.uid; achPick = -1; show('ach'); });
+            strip.appendChild(c);
         });
+        box.appendChild(strip);
+        const r = list.find(function (q) { return q.uid === achOpen; }) || list[0];
+        // 📊 cuánto lleva
+        const sum = el('div', 'pm-ach-sum');
+        const pct = Math.round(100 * r.count / A.count);
+        const big = el('span', 'pm-ach-big', String(r.count)); big.appendChild(el('small', null, ' / ' + A.count)); sum.appendChild(big);
+        const bar = el('span', 'pm-ach-bar'); const fill = el('i'); fill.style.width = pct + '%'; bar.appendChild(fill); sum.appendChild(bar);
+        sum.appendChild(el('span', 'pm-ach-pct', pct + '%'));
+        box.appendChild(sum);
+        // 🔲 las casillas
+        const g = el('div', 'pm-ach-tiles');
+        const info = el('div', 'pm-ach-info');
+        const say = function (i) {
+            info.textContent = '';
+            if (i < 0) { info.appendChild(el('span', 'pm-ach-hint', tr('pm_ach_tap', 'Point at or tap an achievement to see it.'))); return; }
+            const has = !!(r.a && r.a[i]);
+            info.appendChild(el('span', 'pm-ach-ic', A.icon(i)));
+            info.appendChild(el('b', null, A.name(i)));
+            info.appendChild(el('small', has ? 'got' : null, has ? '✔ ' + (typeof r.a[i] === 'number' && r.a[i] > 1e12 ? agoText(r.a[i]) : tr('pm_ach_got', 'Unlocked')) : '🔒 ' + tr('pm_ach_locked', 'Not unlocked yet')));
+        };
+        for (let i = 0; i < A.count; i++) {
+            const has = !!(r.a && r.a[i]);
+            const t = el('button', 'pm-ach-tile' + (has ? ' got' : '') + (achPick === i ? ' on' : ''));
+            t.type = 'button'; t.title = A.name(i);
+            t.appendChild(el('span', null, A.icon(i)));
+            t.addEventListener('mouseenter', function () { say(i); });
+            t.addEventListener('focus', function () { say(i); });
+            t.addEventListener('click', function () { achPick = i; g.querySelectorAll('.pm-ach-tile.on').forEach(function (x) { x.classList.remove('on'); }); t.classList.add('on'); say(i); });
+            g.appendChild(t);
+        }
+        g.addEventListener('mouseleave', function () { say(achPick); });
+        box.appendChild(g);
+        say(achPick);
+        box.appendChild(info);
         return box;
     }
     // 🧑 Skin: se elige de la galería de skins (la ven todos; se recuerda en este navegador para todos los mundos)
