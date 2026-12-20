@@ -484,7 +484,7 @@
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { drawAll(window.ctx || ctx); } catch (e) { /* nada */ } } return r; };
         nw.__mcm = true; X.__wMcm = true; X.afterMobs = nw;
     }
-    setInterval(function () { wrapExtras(); if (!S.playing) PROJ.length = 0; }, 500);
+    setInterval(function () { if (!(window.mbwExtras && window.mbwExtras.__wMcm)) wrapExtras(); if (!S.playing) PROJ.length = 0; }, 500);
     // (cada paso: las pociones y tridentes que van volando) — se cuelga del paso de cada mob del primer mob; si no hay mobs, no hay nada volando
     let lastProjTick = -1;
     function projStep() { if (S.tick !== lastProjTick) { lastProjTick = S.tick; tickProj(); } }

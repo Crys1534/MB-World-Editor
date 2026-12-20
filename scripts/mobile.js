@@ -514,6 +514,7 @@
         return true;
     }
     function refresh() {
+        if (body.classList.contains('mbw-playing') && !root) return;           // (⚡ jugando no hace falta)
         let small = false;
         try { small = Math.min(screen.width, screen.height) <= 600; } catch (e) { /* nada */ }
         const phone = body.classList.contains('is-phone') || (body.classList.contains('is-touch') && small);

@@ -355,18 +355,19 @@
         for (let i = 0; i < S.drops.length; i++) {
             const d = S.drops[i];
             if (!d || (d.age | 0) < FPS || Math.abs(d.vx) > .5 || Math.abs(d.vy) > 1 || d.pend || simFar(d.x)) continue;
-            const k = d.id + '|' + (d.dmg || 0) + '|' + Math.floor(d.x / 2);
+            const k = d.id + '|' + (d.dmg || 0);
             let a = byCell.get(k); if (!a) byCell.set(k, a = []); a.push(d);
         }
         const gone = new Set();
         byCell.forEach(function (a) {
             if (a.length < 2) return;
+            a.sort(function (p, q) { return p.x - q.x; });
             for (let i = 0; i < a.length; i++) {
                 const A = a[i]; if (gone.has(A)) continue;
                 const max = maxStack(A.id); if (A.n >= max) continue;
                 const exA = JSON.stringify(A.ex || {});
                 for (let j = i + 1; j < a.length && A.n < max; j++) {
-                    const B = a[j]; if (gone.has(B) || Math.abs(A.x - B.x) > 1 || Math.abs(A.y - B.y) > 1 || A.n + B.n > max || JSON.stringify(B.ex || {}) !== exA) continue;
+                    const B = a[j]; if (B.x - A.x > 1.5) break; if (gone.has(B) || Math.abs(A.x - B.x) > 1.5 || Math.abs(A.y - B.y) > 1 || A.n + B.n > max || JSON.stringify(B.ex || {}) !== exA) continue;
                     A.n += B.n; A.age = Math.min(A.age, B.age); A.born = Math.max(A.born || 0, B.born || 0);
                     if (B.npcGift) A.npcGift = 1; if (!A.by && B.by) A.by = B.by;
                     gone.add(B);
@@ -1158,6 +1159,7 @@
             if (!l || typeof l !== 'object') { delete T[k]; return; }
             const m = /^blockX(-?\d+)Y(-?\d+)$/.exec(k); if (!m) return;
             const bx = +m[1], by = +m[2];
+            if (simFar(bx + .5)) return;                                   // (⚡ lejos de todos los jugadores: el horno espera, como en Minecraft)
             if (fg(bx, by) !== 'oven') return;
             ['input', 'fuel', 'output'].forEach(function (q) { if (!Array.isArray(l[q])) l[q] = nil(); else if (l[q][1] === '') l[q][1] = 1; });
             if (l.fuelTimer == null) l.fuelTimer = 0;
@@ -2250,9 +2252,19 @@
     }
 
     // ------------------------------------------------------------------ picar y poner (Game.mineAndPlaceCode)
+    // ⚡ OPTIMIZAR: dónde está el lienzo en la pantalla se pregunta 1 vez por segundo (o al cambiar el tamaño de la ventana),
+    //    no en cada paso: preguntarlo obliga al navegador a acomodar toda la página otra vez.
+    let cvRect = null, cvRectAt = 0;
+    const dropRect = function () { cvRect = null; };
+    window.addEventListener('resize', dropRect); window.addEventListener('orientationchange', dropRect); document.addEventListener('fullscreenchange', dropRect);
+    function canvasRect(cv) {
+        const now = performance.now();
+        if (!cvRect || now - cvRectAt > 1000) { const r = cv.getBoundingClientRect(); cvRect = { left: r.left, top: r.top, width: r.width, height: r.height }; cvRectAt = now; }
+        return cvRect;
+    }
     function mouseWorld(cx0, cy0) {
         const cv = document.getElementById('canvas');
-        const r = cv.getBoundingClientRect();
+        const r = canvasRect(cv);
         let cx = cx0 == null ? S.mouse.x : cx0, cy = cy0 == null ? S.mouse.y : cy0;
         if (window.mbwAspect && window.mbwAspect.active && window.mbwAspect.mapClient) { const u = window.mbwAspect.mapClient(cx, cy); cx = u.x; cy = u.y; }
         const px = (cx - r.left) * (cv.width / r.width), py = cv.height - (cy - r.top) * (cv.height / r.height);
@@ -2857,7 +2869,7 @@
         if (typeof mbwom.mobs !== 'object' || !mbwom.mobs) { mbwom.mobs = {}; w['mobs' + n] = mbwom.mobs; }
         const st = S.dimStash[n] || {}; delete S.dimStash[n];
         S.drops = st.drops || []; S.orbs = st.orbs || []; S.falling = st.falling || []; S.arrows = st.arrows || [];
-        S.tmp = new Map(); S.liqFresh = new Set(); S.sandCheck = new Map(); S.leafQ = new Map(); S.leafForce = new Set(); S.parts = []; S.wetWas = {}; S.spawnT = new Map(); S.spawnOn = new Set(); S.rsOn = new Map(); S.rsReady = false;
+        S.tmp = new Map(); S.liqFresh = new Set(); S.sandCheck = new Map(); S.leafQ = new Map(); S.leafForce = new Set(); S.rsCache = null; S.parts = []; S.wetWas = {}; S.spawnT = new Map(); S.spawnOn = new Set(); S.rsOn = new Map(); S.rsReady = false;
         // a dónde llega (Game.usePortal): Overworld = donde se entró al portal (o el spawn); Nether = mitad del mundo, y 30; End = un sexto, y 53
         const wd = dimWidth();
         let to;
@@ -3927,6 +3939,7 @@
             const l = T[k]; if (!l || typeof l !== 'object') return;
             const m = /^blockX(-?\d+)Y(-?\d+)$/.exec(k); if (!m) return;
             const bx = +m[1], by = +m[2];
+            if (simFar(bx + .5)) return;                                   // (⚡ lejos de todos: el soporte de pociones espera)
             if (fg(bx, by) !== 'brew') return;
             if (!Array.isArray(l.input)) l.input = nil();
             if (!Array.isArray(l.fuel)) l.fuel = nil();
@@ -4574,7 +4587,8 @@
     // Solo se ven: no cambian nada del mundo. "Some" = menos y sin las de los bloques del fondo.
     S.parts = [];
     function partLevel() { return OPTS.particles === 'none' ? 0 : OPTS.particles === 'some' ? 1 : 2; }
-    function addPart(o) { if (S.parts.length >= 500) return; const life = o.life || 25; S.parts.push(Object.assign({ vx: 0, vy: 0, g: 0, drag: 1, size: .1, col: '#fff', max: life, life: life }, o)); }
+    function addPart(o) { if (S.parts.length >= (OPTS.particles === 'some' || OPTS.particles === 'none' || OPTS.lightQ === 'low' ? 200 : 500)) return;   // (⚡ con calidad baja: hasta 200)
+         const life = o.life || 25; S.parts.push(Object.assign({ vx: 0, vy: 0, g: 0, drag: 1, size: .1, col: '#fff', max: life, life: life }, o)); }
     const TORCHES = { th: 'fire', ortorch: 'fire', rstorch: 'red' };
     const isWet = function (t) { return t === 'wr' || t === 'sw'; };
     function openAbove(x, y) { const t = fg(x, y + 1); return t === 'air' || (bd(t, 'walkThroughBlockHit') == 1 && bd(t, 'liquid') == null && !isWet(t)); }
@@ -4731,8 +4745,10 @@
         let done = 0;
         for (const [k, at] of S.leafQ) {
             if (at > S.tick) continue;
+            const i = k.indexOf(','), x = +k.slice(0, i), y = +k.slice(i + 1);
+            if (simFar(x + .5)) continue;                                  // (⚡ lejos de todos: la hoja espera a que alguien se acerque)
             S.leafQ.delete(k);
-            const i = k.indexOf(','), x = +k.slice(0, i), y = +k.slice(i + 1), t = fg(x, y);
+            const t = fg(x, y);
             const forced = !!(S.leafForce && S.leafForce.delete(k));        // (🪓 mod Tree Capitator: hojas del árbol talado, aunque haya otro árbol al lado)
             if (!isLeaf(t) || (!forced && logNear(x, y))) continue;  // ya no está, o todavía tiene un tronco cerca
             setBlock(x, y, null);
@@ -4750,6 +4766,7 @@
         const nw = function (x, y, s) {
             const was = S.playing ? fg(x, y) : null;
             const r = o.apply(this, arguments);
+            S.blockRev = (S.blockRev || 0) + 1;                                 // (⚡ algo cambió: la redstone vuelve a buscar)
             if (was && LOGS[was] && !(s && LOGS[s.type])) { try { leafLogGone(x, y); } catch (e) { /* nada */ } }
             return r;
         };
@@ -4930,8 +4947,9 @@
             c2.globalAlpha = 1;
         }
     }
-    setInterval(function () {
-        const X = window.mbwExtras; if (!X || typeof X.afterMobs !== 'function' || X.__wFire) return;   // (la marca va en mbwExtras, no en la función: si otro mod envuelve encima, no se vuelve a envolver sin fin)
+    const fireWrapT = setInterval(function () {                          // (⚡ cuando ya quedó enganchado, el reloj se apaga)
+        const X = window.mbwExtras; if (X && X.__wFire) { clearInterval(fireWrapT); return; }
+        if (!X || typeof X.afterMobs !== 'function') return;   // (la marca va en mbwExtras, no en la función: si otro mod envuelve encima, no se vuelve a envolver sin fin)
         const o = X.afterMobs;
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; c2.imageSmoothingEnabled = false; drawMobFire(c2); } catch (e) { /* nada */ } } return r; };
         Object.keys(o).forEach(function (k) { nw[k] = o[k]; }); nw.__fire = true; X.__wFire = true; X.afterMobs = nw;
@@ -4997,6 +5015,7 @@
         S.platesSnd = true;                                           // (al empezar a jugar no suena lo que ya estaba pisado)
     }
     window.mbwPlatePressed = function (x, y) { return !!(S.playing && S.platesVis && S.platesVis.has(rsKey(x, y))); };
+    const RS_SRC = { lever: 1, rstorch: 1, button: 1, pp: 1, wpp: 1 };
     function rsSource(x, y, t) {
         if (t === 'lever') return Number((mbwom.getBlockState(x, y) || {}).states2) === 1;
         if (t === 'rstorch') return true;
@@ -5024,19 +5043,33 @@
         const centers = [[Math.floor(w.worldX), Math.floor(-w.worldY)]];
         if (mpAuth()) { const R = window.mbwMpPlay.remotes; for (const k in R) { const r = remoteOf(RP + k); if (r) centers.push([Math.floor(r.tx), Math.floor(-r.ty)]); } }
         const RX = 32, RY = 24, power = new Map(), sources = [], consumers = [], dusts = [];
-        const seen = new Set();
-        centers.forEach(function (c) {
-            for (let x = c[0] - RX; x <= c[0] + RX; x++) {
-                const col = mbwom.scene[x]; if (!col) continue;
-                for (let y = Math.max(0, c[1] - RY); y <= Math.min(col.length - 1, c[1] + RY); y++) {
-                    const t = col[y]; if (!t) continue;
-                    const k = rsKey(x, y); if (seen.has(k)) continue; seen.add(k);
-                    if (t === 'rsd') dusts.push([x, y]);
-                    else if (rsSource(x, y, t)) sources.push([x, y]);
-                    if (rsConsumer(t)) consumers.push([x, y, t]);
+        // ⚡ OPTIMIZAR: la zona se revisa bloque por bloque SOLO si algo cambió (un bloque puesto o quitado) o si un jugador se
+        //    movió 4 bloques; si no, se usa la lista de lo que es redstone que ya se encontró (polvo, palancas, botones, placas,
+        //    antorchas, lámparas, puertas, pistones...). Cada paso solo se revisa si cada fuente está encendida.
+        const ckey = centers.map(function (c) { return (c[0] >> 2) + ',' + (c[1] >> 2); }).join(';') + '|' + mbwom.currentScene;
+        let C = S.rsCache;
+        if (!C || C.key !== ckey || C.rev !== S.blockRev) {
+            const list = [], seen = new Set();
+            centers.forEach(function (c) {
+                const cx = (c[0] >> 2) << 2, cy = (c[1] >> 2) << 2;
+                for (let x = cx - RX - 4; x <= cx + RX + 4; x++) {
+                    const col = mbwom.scene[x]; if (!col) continue;
+                    for (let y = Math.max(0, cy - RY - 4); y <= Math.min(col.length - 1, cy + RY + 4); y++) {
+                        const t = col[y]; if (!t || t === 'air') continue;
+                        if (!(t === 'rsd' || RS_SRC[t] || rsConsumer(t))) continue;
+                        if (centers.length > 1) { const k = rsKey(x, y); if (seen.has(k)) continue; seen.add(k); }
+                        list.push([x, y, t]);
+                    }
                 }
-            }
-        });
+            });
+            C = S.rsCache = { key: ckey, rev: S.blockRev, list: list };
+        }
+        for (let i = 0; i < C.list.length; i++) {
+            const e = C.list[i], t = e[2];
+            if (t === 'rsd') dusts.push([e[0], e[1]]);
+            else if (RS_SRC[t] && rsSource(e[0], e[1], t)) sources.push([e[0], e[1]]);
+            if (rsConsumer(t)) consumers.push(e);
+        }
         // el polvo: desde las fuentes, perdiendo 1 por paso
         const q = [];
         sources.forEach(function (sc) { N4.forEach(function (d) { const x = sc[0] + d[0], y = sc[1] + d[1]; if (fg(x, y) === 'rsd' && (power.get(rsKey(x, y)) || 0) < 15) { power.set(rsKey(x, y), 15); q.push([x, y, 15]); } }); });
@@ -5332,6 +5365,8 @@
         } catch (e) { bgClock = { postMessage: function () {} }; const iv = setInterval(function () { if (!S.playing) return; bgTick(); }, 20); bgClock.__iv = iv; }
     }
     document.addEventListener('visibilitychange', function () {
+        // ⏸ jugando solo (sin servidor), en segundo plano: el juego se detiene por completo (no corre nada) y el sonido se congela
+        if (S.playing && !S.mp) { try { if (window.mbSfx) { if (document.hidden) window.mbSfx.suspend(); else window.mbSfx.resume(); } } catch (e) { /* nada */ } if (!document.hidden) { S.last = performance.now(); S.forceDraw = true; } }
         if (!S.playing || !S.mp) { if (bgClock) bgClock.postMessage('stop'); return; }
         startBgClock();
         bgClock.postMessage(document.hidden ? 'go' : 'stop');
@@ -5778,7 +5813,7 @@
         // el recuadro de la cámara (Aspect) en la pantalla: ahí van los botones, la viñeta, las coordenadas...
         place: function (w) {
             const ar = this.el.querySelector('.ph-area'); if (!ar || typeof canvas === 'undefined') return;
-            const br = canvas.getBoundingClientRect(), k = canvas.width ? br.width / canvas.width : 1, A = window.mbwAspect;
+            const br = canvasRect(canvas), k = canvas.width ? br.width / canvas.width : 1, A = window.mbwAspect;   // (⚡ guardado: 1 vez por segundo)
             let r = { x: 0, y: 0, w: canvas.width, h: canvas.height };
             try { if (A && A.active && A.screen) r = A.screen(); } catch (e) { /* nada */ }
             const key = [br.left, br.top, k, r.x, r.y, r.w, r.h].map(Math.round).join(',');
@@ -5801,7 +5836,9 @@
                 const mb = ar.querySelector('.ph-modbtns'), tb = ar.querySelector('.ph-topbtns');
                 const MA = (S.mouseAny && (!S.mouse || (S.mouseAny.t || 0) >= (S.mouseT || 0))) ? S.mouseAny : S.mouse;
                 if (mb && tb && MA && isFinite(MA.x)) {
-                    const r = tb.getBoundingClientRect(), pad = 110, mx = MA.x, my = MA.y;
+                    const nowR = performance.now();                           // (⚡ dónde están los botones: 1 vez por segundo o si se movió el recuadro)
+                    if (!this.tbRect || this.tbKey !== this.areaKey || nowR - this.tbAt > 1000) { const q = tb.getBoundingClientRect(); this.tbRect = { left: q.left, right: q.right, top: q.top, bottom: q.bottom }; this.tbKey = this.areaKey; this.tbAt = nowR; }
+                    const r = this.tbRect, pad = 110, mx = MA.x, my = MA.y;
                     const near = mx >= r.left - pad && mx <= r.right + pad && my >= r.top - pad && my <= r.bottom + pad;
                     if (mb.classList.contains('near') !== near) mb.classList.toggle('near', near);
                 }

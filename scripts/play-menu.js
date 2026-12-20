@@ -78,9 +78,22 @@
     }
     function playerRows(box, withLast) {
         const keepScroll = box.scrollTop;
-        box.textContent = '';
         const list = (M() && M().playerList) ? M().playerList() : [{ name: (localStorage.getItem('mbw_username') || 'Player'), online: true, me: true, host: true, ping: 0, sk: (P() && P().skin) ? P().skin() : '' }];
         const on = list.filter(function (p) { return p.online; }), off = list.filter(function (p) { return !p.online; }).sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+        // ⚡ OPTIMIZAR: si es la misma gente (y el mismo estado del servidor), no se arma todo otra vez: solo se cambian las
+        //    tarjetas que cambiaron (por ejemplo, el ping de alguien)
+        const cardSig = function (p) { try { return JSON.stringify(p); } catch (e) { return String(Math.random()); } };
+        const srvTxt = (window.mbwSrvStat && P() && P().state && P().state.playing) ? (function () { try { return window.mbwSrvStat.row().textContent; } catch (e) { return ''; } })() : '';
+        const shape = JSON.stringify([on.map(function (p) { return p.uid || p.name; }), off.length, offOpen, withLast, srvTxt, inRoom(), off.length ? agoText(off[0].last || 0) : '']);
+        if (box.__shape === shape && box.__cards && box.__cards.length === on.length) {
+            on.forEach(function (p, i) {
+                const c = box.__cards[i], sg = cardSig(p);
+                if (c.sig === sg) return;
+                const nn = playerCard(p); c.node.replaceWith(nn); c.node = nn; c.sig = sg;
+            });
+            return;
+        }
+        box.textContent = '';
         // (el límite es de conectados A LA VEZ; la lista muestra a TODOS los que alguna vez jugaron)
         const lim = inRoom() ? Math.max(on.length, Math.min(MAX, Number(window.multiplayerPlayerLimit) || MAX)) : Math.max(1, on.length);   // (🤖 con NPCs puede haber más)
         const head = el('div', 'pm-pl-head');
@@ -88,7 +101,8 @@
         head.appendChild(el('span', 'pm-pl-count', on.length + ' / ' + lim + ' ' + tr('pm_online_now', 'online')));
         box.appendChild(head);
         if (window.mbwSrvStat && P() && P().state && P().state.playing) box.appendChild(window.mbwSrvStat.row());   // 🩺 estado del servidor
-        on.forEach(function (p) { box.appendChild(playerCard(p)); });
+        box.__shape = shape; box.__cards = [];
+        on.forEach(function (p) { const nn = playerCard(p); box.__cards.push({ node: nn, sig: cardSig(p) }); box.appendChild(nn); });
         if (withLast && off.length) {
             const fold = el('button', 'pm-pl-row pm-card pm-off-fold' + (offOpen ? ' open' : ''));
             fold.type = 'button';

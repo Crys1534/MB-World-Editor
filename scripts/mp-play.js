@@ -57,7 +57,7 @@
         hostName: '',
         lastAlive: 0,
         remotes: {},          // peerId -> jugador de otro
-        mobSig: new Map(),    // (anfitrión) id -> cómo estaba el mob la última vez que se mandó completo
+        mobSig: new Map(), mobHp: new Map(),    // (anfitrión) id -> cómo estaba el mob la última vez que se mandó completo
         mobSent: new Set(),   // (anfitrión) mobs que ya se mandaron (para avisar cuando desaparecen)
         mobFullAt: 0,
         mobT: new Map(),      // (invitado) id -> de dónde a dónde se desliza el mob
@@ -84,7 +84,7 @@
             const leaderHere = M.leaderPeer && fresh(M.leaderPeer);
             if (!leaderHere) v = [me].concat(Object.keys(M.remotes).filter(function (k) { return k !== M.leaderPeer && fresh(k); })).sort()[0] === me;
         }
-        if (v !== leadMemo.v && v) { M.mobFullAt = 0; M.mobSig = new Map(); }   // (al empezar a mover esta dimensión: todo completo a los demás)
+        if (v !== leadMemo.v && v) { M.mobFullAt = 0; M.mobSig = new Map(); M.mobHp = new Map(); }   // (al empezar a mover esta dimensión: todo completo a los demás)
         leadMemo = { t: now, v: v };
         return v;
     };
@@ -131,7 +131,7 @@
         M.startLead = false;
         M.roomHostAtStart = amHost();
         M.dirty = new Set(); M.known = new Map(); M.remotes = {}; M.queue = [];
-        M.mobSig = new Map(); M.mobSent = new Set(); M.mobFullAt = 0; M.mobT = new Map();
+        M.mobSig = new Map(); M.mobHp = new Map(); M.mobSent = new Set(); M.mobFullAt = 0; M.mobT = new Map();
         hideBanner();
         if (M.role === 'host') {
             M.session = true; M.changes = new Map(); M.hostName = myName(); M.leaderPeer = myPeer();
@@ -661,18 +661,32 @@
         const sc = curScene(), now = Date.now();
         const xs = [Number(mbwom.world.worldX)];
         Object.keys(M.remotes).forEach(function (k) { const r = M.remotes[k]; if (r.s === sc && now - r.t < STALE_MS) xs.push(r.tx); });
-        const full = now - M.mobFullAt > 2000; if (full) M.mobFullAt = now;      // cada 2 s todo completo (por si alguien se perdió algo)
+        const full = now - M.mobFullAt > 30000; if (full) M.mobFullAt = now;     // cada 30 s todo completo (por si alguien se perdió algo)
+        // ⚡ OPTIMIZAR: la posición va siempre (10 veces por segundo) a los mobs cerca de alguien; a los que están lejos (a más de
+        //    24 bloques de todos), 1 de cada 3 veces. Revisar si cambió "lo demás" (vida, equipo, nombre...) cuesta: se hace 1 de
+        //    cada 4 veces por mob (cada uno en su turno), o enseguida si recibió un golpe o murió.
+        M.mobN = (M.mobN || 0) + 1;
         const p = [], f = {}, g = [];
-        let nf = 0;
+        let nf = 0, k = 0;
         Object.keys(mbwom.mobs).forEach(function (id) {
             const m = mbwom.mobs[id]; if (!m || !m.type) return;
-            const mx = Number(m.x); if (!xs.some(function (q) { return Math.abs(mx - q) < 48; })) return;
-            const sig = sigOf(m);
+            k++;
+            const mx = Number(m.x); let near = 1e9;
+            for (let i = 0; i < xs.length; i++) { const d = Math.abs(mx - xs[i]); if (d < near) near = d; }
+            if (near >= 48) return;
+            const known = M.mobSent.has(id);
             M.mobSent.add(id);
-            if (full || M.mobSig.get(id) !== sig) { f[id] = JSON.parse(JSON.stringify(m)); M.mobSig.set(id, sig); nf++; }
-            else p.push([id, r3(m.x), r3(m.y), m.direction | 0, m.dead | 0, m.fuse | 0]);
+            const hp = (m.health | 0) + ':' + (m.dead | 0);
+            const check = full || !known || (M.mobN + k) % 4 === 0 || M.mobHp.get(id) !== hp;
+            if (check) {
+                M.mobHp.set(id, hp);
+                const sig = sigOf(m);
+                if (full || M.mobSig.get(id) !== sig) { f[id] = JSON.parse(JSON.stringify(m)); M.mobSig.set(id, sig); nf++; return; }
+            }
+            if (near > 24 && (M.mobN + k) % 3 !== 0) return;                   // (lejos de todos: su posición, más de vez en cuando)
+            p.push([id, r3(m.x), r3(m.y), m.direction | 0, m.dead | 0, m.fuse | 0]);
         });
-        M.mobSent.forEach(function (id) { if (!mbwom.mobs[id]) { g.push(id); M.mobSent.delete(id); M.mobSig.delete(id); } });
+        M.mobSent.forEach(function (id) { if (!mbwom.mobs[id]) { g.push(id); M.mobSent.delete(id); M.mobSig.delete(id); M.mobHp.delete(id); } });
         const N = window.mbwPlay.net, arr = N ? N.arrows() : [];
         const a = (arr || []).filter(function (r) { return !r.ghost && xs.some(function (q) { return Math.abs(r.x - q) < 48; }); }).map(function (r) { const q = [r3(r.x), r3(r.y), r3(r.vx), r3(r.vy)]; if (r.fb) q.push(r.fb); return q; });
         if (!p.length && !nf && !g.length && !a.length && !M.hadArrows) return;

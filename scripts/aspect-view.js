@@ -127,9 +127,13 @@
         const px = Math.max(0, Math.min(r.w - 0.01, ox - r.x)), py = Math.max(0, Math.min(r.h - 0.01, oy - r.y));   // (en el borde negro cuenta como la orilla del área)
         return { x: f.x + px * f.w / r.w, y: f.y + py * f.h / r.h };
     };
+    let rc = null, rcAt = 0;                                                 // (⚡ dónde está el lienzo: 1 vez por segundo o al cambiar la ventana)
+    window.addEventListener('resize', function () { rc = null; });
     A.mapClient = function (cx, cy) {
         if (!A.active) return { x: cx, y: cy };
-        const r = canvas.getBoundingClientRect();
+        const now = performance.now();
+        if (!rc || now - rcAt > 1000) { const q = canvas.getBoundingClientRect(); rc = { left: q.left, top: q.top, width: q.width, height: q.height }; rcAt = now; }
+        const r = rc;
         const sx = canvas.width / (r.width || 1), sy = canvas.height / (r.height || 1);
         const m = A.mapOffset((cx - r.left) * sx, (cy - r.top) * sy);
         return { x: r.left + m.x / sx, y: r.top + m.y / sy };
@@ -252,7 +256,7 @@
                 if (!A.buf) A.buf = document.createElement('canvas');
                 if (A.buf.width !== f.w || A.buf.height !== f.h) { A.buf.width = f.w; A.buf.height = f.h; }
                 const g = A.buf.getContext('2d');
-                g.clearRect(0, 0, f.w, f.h);
+                g.globalCompositeOperation = 'copy';                          // (⚡ reemplaza todo: no hace falta borrar antes)
                 g.drawImage(canvas, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);

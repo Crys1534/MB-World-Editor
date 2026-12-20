@@ -157,6 +157,66 @@
         for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
         return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     }
+    // ✂ GUARDAR SOLO LO QUE CAMBIÓ: el mundo se reparte en pedazos FIJOS por lo que son (no por letras): cada lista grande
+    //    (las columnas de bloques de cada dimensión) de 128 en 128 columnas, cada lista de datos grande (agua, estados, cofres...)
+    //    en 16 montones según su clave, y lo chico entero. Así poner un bloque cambia 1 pedazo y los demás quedan iguales. Cada
+    //    pedazo se guarda comprimido con su "huella" de nombre (saved_worlds/slotN/r/<huella>/0); al guardar solo se suben los
+    //    pedazos nuevos y se borran los que ya nadie usa. (Los mundos guardados antes, de un solo bloque, se siguen abriendo igual.)
+    const PIECE_BIG = 48 * 1024, LIST_GROUP = 128, DICT_BUCKETS = 16;
+    function keyBucket(k) { let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return (h >>> 0) % DICT_BUCKETS; }
+    function splitWorld(json) {
+        const obj = JSON.parse(json), out = [];
+        Object.keys(obj).forEach(function (k) {
+            const v = obj[k], str = JSON.stringify(v);
+            if (str === undefined) return;
+            if (str.length < PIECE_BIG || v === null || typeof v !== 'object') { out.push({ k: k, t: 'w', s: str }); return; }
+            if (Array.isArray(v)) { for (let i = 0; i < v.length; i += LIST_GROUP) out.push({ k: k, t: 'l', s: JSON.stringify(v.slice(i, i + LIST_GROUP)) }); return; }
+            const B = []; for (let b = 0; b < DICT_BUCKETS; b++) B.push({});
+            Object.keys(v).forEach(function (kk) { B[keyBucket(kk)][kk] = v[kk]; });
+            B.forEach(function (o) { if (Object.keys(o).length) out.push({ k: k, t: 'd', s: JSON.stringify(o) }); });
+        });
+        return out;
+    }
+    function pieceId(p) { return 'c' + hash(p).replace(':', 'x'); }
+    async function readWorld(k, meta, onProg) {
+        const D = db();
+        if (meta.pieces && meta.rev) {
+            const raw = (await D.ref(DATA + '/' + k + '/r/' + meta.rev + '/0').once('value')).val();
+            if (typeof raw !== 'string') throw new Error('missing piece list');
+            const list = JSON.parse(raw).map(function (q) { const a = String(q).split('~'); return { t: a[0], k: a[1], id: a[2] }; });
+            const uniq = Array.from(new Set(list.map(q => q.id))); let got = 0;
+            const map = {};
+            for (let i = 0; i < uniq.length; i += 12) {                       // (de 12 en 12)
+                await Promise.all(uniq.slice(i, i + 12).map(id => D.ref(DATA + '/' + k + '/r/' + id + '/0').once('value').then(async sn => {
+                    const v = sn.val(); if (typeof v !== 'string') throw new Error('missing piece ' + id);
+                    map[id] = await unpack(v); got++; if (onProg) onProg(got, uniq.length);
+                })));
+            }
+            const obj = {};
+            list.forEach(function (q) {
+                const v = JSON.parse(map[q.id]);
+                if (q.t === 'l') { if (!Array.isArray(obj[q.k])) obj[q.k] = []; Array.prototype.push.apply(obj[q.k], v); }
+                else if (q.t === 'd') { if (!obj[q.k] || typeof obj[q.k] !== 'object') obj[q.k] = {}; Object.assign(obj[q.k], v); }
+                else obj[q.k] = v;
+            });
+            return JSON.stringify(obj);
+        }
+        if (!meta.rev) throw new Error('no world');
+        const n = Math.max(1, Number(meta.chunks) || 1); let got = 0;
+        const parts = await Promise.all(Array.from({ length: n }, (_, i) => D.ref(DATA + '/' + k + '/r/' + meta.rev + '/' + i).once('value').then(sn => { got++; if (onProg) onProg(got, n); return sn.val(); })));
+        if (parts.some(p => typeof p !== 'string')) throw new Error('missing pieces');
+        return await unpack(parts.join(''));
+    }
+    // sube los pedazos que faltan; devuelve la lista ("tipo~clave~huella") y cuánto se subió
+    async function writePieces(k, json, have) {
+        const D = db(), pieces = splitWorld(json), list = [], todo = {};
+        pieces.forEach(function (p) { const id = pieceId(p.s); list.push(p.t + '~' + p.k + '~' + id); if (!have.has(id)) todo[id] = p.s; });
+        const ids = Object.keys(todo); let bytes = 0;
+        for (let i = 0; i < ids.length; i += 8) {                             // (de 8 en 8)
+            await Promise.all(ids.slice(i, i + 8).map(async function (id) { const data = await pack(todo[id]); bytes += data.length; await D.ref(DATA + '/' + k + '/r/' + id + '/0').set(data); }));
+        }
+        return { parts: list, ids: Array.from(new Set(list.map(q => q.split('~')[2]))), bytes: bytes, sent: ids.length };
+    }
     function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ':' + s.length; }
 
     // ------------------------------------------------------------------ guardar
@@ -242,31 +302,33 @@
         const thumb = String(window.mpSelectedMapThumb || '');
         st.busy = true; st.status = 'saving';
         try {
-            const data = await pack(json);
-            const n = Math.ceil(data.length / CHUNK) || 1;
-            const rev = Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
             const D = db();
-            for (let i = 0; i < n; i++) await D.ref(DATA + '/' + k + '/r/' + rev + '/' + i).set(data.slice(i * CHUNK, (i + 1) * CHUNK));
             const mref = D.ref(META + '/' + k);
             const old = (await mref.once('value')).val() || {};
             if (old.ownerUid && owner.uid && old.ownerUid !== owner.uid) {      // (el lugar ya es de otro: se quitó y lo tomó alguien más)
-                D.ref(DATA + '/' + k + '/r/' + rev).remove().catch(() => {});
                 window.mpSlot = null; st.status = 'lost';
                 return false;
             }
+            let oldParts = [];                                                 // (los pedazos que ya están en línea)
+            if (old.pieces && old.rev) { try { const raw = (await D.ref(DATA + '/' + k + '/r/' + old.rev + '/0').once('value')).val(); oldParts = JSON.parse(raw).map(function (q) { return String(q).split('~')[2]; }).filter(Boolean); } catch (e) { oldParts = []; } }
+            const W = await writePieces(k, json, new Set(oldParts));          // ✂ solo los pedazos que cambiaron
+            const rev = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), n = W.ids.length, data = { length: W.bytes };
+            await D.ref(DATA + '/' + k + '/r/' + rev + '/0').set(JSON.stringify(W.parts));   // (la lista de pedazos de esta versión)
             const meta = Object.assign({}, cfg, {
                 ownerUid: old.ownerUid || owner.uid || myUid(), ownerName: String(old.ownerName || owner.name || myName()).slice(0, 40),
                 lastHostName: myName().slice(0, 40),
                 mapThumb: (thumb.length < 90000 && /^(assets\/|data:image\/(png|jpeg|webp);base64,)/.test(thumb)) ? thumb : (old.mapThumb || null),
-                bans: bans, rev: rev, chunks: n, bytes: data.length, rawBytes: json.length,
+                bans: bans, rev: rev, chunks: n, pieces: true, bytes: data.length, rawBytes: json.length,
                 roster: Object.assign({}, old.roster || {}, rosterLocal),          // 👥 todos los que alguna vez entraron
                 npcs: (function () { try { const w = mbwom.world, on = w && w.mbweMods && w.mbweMods.npcs, c = (w && w.mbweNpcCfg) || {}; return on ? Math.max(0, Math.min(10, c.n == null ? 3 : Number(c.n) | 0)) : 0; } catch (e) { return 0; } })(),   // 🤖 (en la lista se suman)
-                savedAt: firebase.database.ServerValue.TIMESTAMP, v: 3
+                savedAt: firebase.database.ServerValue.TIMESTAMP, v: 4
             });
             await mref.set(meta);
-            if (old.rev && old.rev !== rev) D.ref(DATA + '/' + k + '/r/' + old.rev).remove().catch(() => {});
+            if (old.rev && old.rev !== rev) D.ref(DATA + '/' + k + '/r/' + old.rev).remove().catch(() => {});   // (la versión anterior: su lista de pedazos, o el guardado viejo de un solo bloque)
+            const keep = new Set(W.ids);
+            oldParts.forEach(function (id) { if (!keep.has(id)) D.ref(DATA + '/' + k + '/r/' + id).remove().catch(() => {}); });   // (pedazos que ya nadie usa)
             st.last = h; st.lastAt = Date.now(); st.status = 'saved';
-            console.log('💾 Servidor permanente guardado en línea (' + k + ', ' + (data.length / 1048576).toFixed(2) + ' MB, ' + why + ')');
+            console.log('💾 Servidor permanente guardado en línea (' + k + ', subió ' + W.sent + ' de ' + n + ' pedazos, ' + (W.bytes / 1024).toFixed(0) + ' KB, ' + why + ')');
             return true;
         } catch (e) {
             st.status = 'error';
@@ -386,10 +448,7 @@
     async function readSaved(k) {
         const D = db(); const meta = (await D.ref(META + '/' + k).once('value')).val();
         if (!meta || !meta.rev) throw new Error('no world');
-        const n = Math.max(1, Number(meta.chunks) || 1);
-        const parts = await Promise.all(Array.from({ length: n }, (_, i) => D.ref(DATA + '/' + k + '/r/' + meta.rev + '/' + i).once('value').then(sn => sn.val())));
-        if (parts.some(p => typeof p !== 'string')) throw new Error('missing pieces');
-        return { meta: meta, json: await unpack(parts.join('')) };
+        return { meta: meta, json: await readWorld(k, meta) };
     }
     async function downloadSaved(k) {
         if (!isAdmin() || !okSlot(k) || !db()) return;
@@ -430,10 +489,11 @@
             const rev = Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
             for (let i = 0; i < n; i++) await D.ref(DATA + '/' + k + '/r/' + rev + '/' + i).set(data.slice(i * CHUNK, (i + 1) * CHUNK));
             const mref = D.ref(META + '/' + k), old = (await mref.once('value')).val() || {};
-            const meta = Object.assign({}, old, { rev: rev, chunks: n, bytes: data.length, rawBytes: json.length, savedAt: firebase.database.ServerValue.TIMESTAMP, lastHostName: myName().slice(0, 40), replacedBy: myName().slice(0, 40), v: 3 });
+            const meta = Object.assign({}, old, { rev: rev, chunks: n, pieces: null, bytes: data.length, rawBytes: json.length, savedAt: firebase.database.ServerValue.TIMESTAMP, lastHostName: myName().slice(0, 40), replacedBy: myName().slice(0, 40), v: 3 });
             delete meta.lock;
             await mref.set(meta);
-            if (old.rev && old.rev !== rev) D.ref(DATA + '/' + k + '/r/' + old.rev).remove().catch(() => {});
+            if (old.rev && old.rev !== rev && !old.pieces) D.ref(DATA + '/' + k + '/r/' + old.rev).remove().catch(() => {});
+            if (old.pieces && old.rev) D.ref(DATA + '/' + k + '/r/' + old.rev + '/0').once('value').then(function (sn) { D.ref(DATA + '/' + k + '/r/' + old.rev).remove().catch(() => {}); try { JSON.parse(sn.val()).forEach(function (q) { const id = String(q).split('~')[2]; if (id) D.ref(DATA + '/' + k + '/r/' + id).remove().catch(() => {}); }); } catch (e) { /* nada */ } }).catch(() => {});   // (los pedazos de antes)
             console.log('🛠 Servidor permanente ' + k + ' reemplazado con ' + fileName + ' (' + (data.length / 1048576).toFixed(2) + ' MB)');
             toast('🛠 ' + tr('ss_rep_done_title', 'Server world replaced'), tr('ss_rep_done', '"{name}" now has the world of {file}.', { name: s.mapName || 'World', file: fileName || '' }));
             return true;
@@ -494,14 +554,7 @@
             toast('💾 ' + tr('ss_opening', 'Downloading the world…'), String(s.mapName || ''));
             if (typeof updateLoadingBar === 'function') { const ov = document.getElementById('loading-overlay'); if (ov) ov.style.display = 'flex'; updateLoadingBar(5, tr('ss_opening', 'Downloading the world…')); }
             const meta = (await D.ref(META + '/' + k).once('value')).val() || s;
-            const n = Math.max(1, Number(meta.chunks) || 1);
-            let got = 0;
-            const parts = await Promise.all(Array.from({ length: n }, (_, i) => D.ref(DATA + '/' + k + '/r/' + meta.rev + '/' + i).once('value').then(sn => {
-                got++; if (typeof updateLoadingBar === 'function') updateLoadingBar(5 + Math.round(got / n * 15), tr('ss_opening', 'Downloading the world…'));
-                return sn.val();
-            })));
-            if (parts.some(p => typeof p !== 'string')) throw new Error('missing pieces');
-            const json = await unpack(parts.join(''));
+            const json = await readWorld(k, meta, function (got, n) { if (typeof updateLoadingBar === 'function') updateLoadingBar(5 + Math.round(got / n * 15), tr('ss_opening', 'Downloading the world…')); });
             const fname = String(meta.mapName || 'World').replace(/[\\/:*?"<>|]/g, '_') + '.mbw';
             if (typeof window.loadWorldFromJson !== 'function') throw new Error('no loader');
             await window.loadWorldFromJson(json, fname, { fromServer: true });

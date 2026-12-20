@@ -275,7 +275,7 @@
         const nw = function () { const r = o.apply(this, arguments); if (S.playing) { try { const c2 = window.ctx || ctx; drawFuses(c2); drawBooms(c2); } catch (e) { /* nada */ } } return r; };
         nw.__bm = true; X.__wBm = true; X.afterMobs = nw;
     }
-    setInterval(function () { wrapExtras(); if (!S.playing) { FX.length = 0; G.grab = null; G.stuck = {}; } }, 500);
+    setInterval(function () { if (!(window.mbwExtras && window.mbwExtras.__wBm)) wrapExtras(); if (!S.playing) { FX.length = 0; G.grab = null; G.stuck = {}; } }, 500);
     (function () { const prev = window.mbwDynLights; window.mbwDynLights = function () { const a = typeof prev === 'function' ? (prev() || []) : []; const now = performance.now(); FX.forEach(function (f) { if (now - f.t0 < f.dur * .6) a.push({ x: f.x, y: f.y, kind: 'dynO' }); }); return a; }; })();
 
     window.mbwBetterMobs = {

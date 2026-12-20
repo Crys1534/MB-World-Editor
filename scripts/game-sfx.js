@@ -144,6 +144,9 @@
     };
     X.musicName = function () { return music && !music.stopped ? music.name : ''; };
     X.stopMusic = function () { X.music(null); };
+    // ⏸ (app o pestaña en segundo plano jugando solo) todo el sonido se congela tal cual; al volver, sigue donde iba
+    X.suspend = function () { const c = ac || null; if (c && c.state === 'running') c.suspend().catch(function () { /* nada */ }); };
+    X.resume = function () { const c = ac || null; if (c && c.state === 'suspended') c.resume().catch(function () { /* nada */ }); };
     // si se mueve un volumen en Configuration, lo que ya suena cambia al momento
     X.refresh = function () {
         Object.keys(loops).forEach(function (k) { loops[k].refresh(); });

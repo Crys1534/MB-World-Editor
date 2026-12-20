@@ -2211,7 +2211,32 @@ function skinFinish(im, id) {
         fin.src = out.toDataURL('image/png');
     });
 }
+// 💾 OPTIMIZAR: las skins que ya se bajaron (y se pueden leer) se guardan en el navegador 7 días (Cache Storage): la próxima
+//    vez salen de ahí al momento, sin pedirlas otra vez por internet.
+const SKIN_STORE = 'mbw-skins-v1', SKIN_STORE_TTL = 7 * 864e5;
+async function skinStoreGet(id) {
+    try {
+        if (!window.caches) return null;
+        const c = await caches.open(SKIN_STORE), key = 'skin-store/' + encodeURIComponent(id) + '.png';
+        const r = await c.match(key); if (!r) return null;
+        if (Date.now() - (Number(r.headers.get('x-at')) || 0) > SKIN_STORE_TTL) { c.delete(key).catch(() => {}); return null; }
+        const b = await r.blob();
+        return await skinLoadImg(URL.createObjectURL(b), false);
+    } catch (e) { return null; }
+}
+async function skinStorePut(id, im) {
+    try {
+        if (!window.caches || !im || im.__tainted) return;
+        const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height; if (!(w > 0 && h > 0)) return;
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0);
+        const blob = await new Promise(res => cv.toBlob(res, 'image/png')); if (!blob) return;
+        const c = await caches.open(SKIN_STORE);
+        await c.put('skin-store/' + encodeURIComponent(id) + '.png', new Response(blob, { headers: { 'content-type': 'image/png', 'x-at': String(Date.now()) } }));
+    } catch (e) { /* (sin lugar o sin permiso: no se guarda) */ }
+}
 async function skinRemoteLoad(id) {
+    const stored = await skinStoreGet(id);
+    if (stored) return stored;
     const order = skinSource.ok ? [skinSource.ok].concat(SKIN_SOURCES.filter(s => s !== skinSource.ok)) : SKIN_SOURCES.slice();
     const failed = [];
     for (const src of order) {
@@ -2231,7 +2256,9 @@ async function skinRemoteLoad(id) {
         failed.forEach(f => { if (skinSource.ok !== f) skinSource.dead[f] = true; });
         if (!skinSource.ok || skinSource.dead[skinSource.ok]) skinSource.ok = src;
         if (src === 'plain') { im.__tainted = true; return im; }
-        return skinFinish(im, id);
+        const fin = await skinFinish(im, id);
+        skinStorePut(id, fin);
+        return fin;
     }
     throw new Error('skin ' + id);
 }
