@@ -132,33 +132,51 @@
         if (!root) build();
         root.textContent = '';
         const box = el('div', 'pm-box');
-        const left = el('div', 'pm-left'), right = el('div', 'pm-right');
+        let left = el('div', 'pm-left'); const right = el('div', 'pm-right');
         box.appendChild(left);
         // 🧑 la skin, grande, en su propia columna (solo en la pantalla principal del menú)
-        if (p === 'main') { const mid = el('div', 'pm-mid'); mid.appendChild(skinRow()); box.appendChild(mid); box.classList.add('pm-3col'); }
+        if (p === 'main') box.classList.add('pm-sideB');                // (🧭 la pantalla principal: barra a la izquierda, el mundo en medio)
         box.appendChild(right);
         root.appendChild(box);
         if (p === 'main') {
-            left.appendChild(el('h2', 'pm-title', hostOfRoom() ? tr('pm_title_host', 'Game menu (host)') : tr('pm_title', 'Game menu')));
-            left.appendChild(btn(tr('pm_back', 'Back to Game'), 'pm-primary', close));
-            left.appendChild(btn(tr('pm_options', 'Options'), '', function () { show('options'); }));
-            if (window.mbwAch) left.appendChild(btn('🏆 ' + tr('pm_ach', 'Achievements'), '', function () { show('ach'); }));
-            if (hostOfRoom()) left.appendChild(btn(tr('pm_server', 'Server settings'), '', function () { show('server'); }));
-            else if (typeof window.mbwCanInvite === 'function' && window.mbwCanInvite()) left.appendChild(btn('✉ ' + tr('pm_invite_title2', 'Invite players'), '', function () { show('invite'); }));
-            else if (P() && P().mods) left.appendChild(btn('🧩 ' + tr('pm_mods', 'Mods'), '', function () { show('mods'); }));
+            // 🧭 PAUSA (diseño B): arriba tu skin grande con tu nombre, si eres anfitrión y el modo de juego; luego "Volver al
+            //    juego", la lista de opciones con su ícono (y un dato a la derecha) y abajo, salir. El mundo se ve en medio.
+            left.appendChild(sideMe());
+            left.appendChild(btn('▶  ' + tr('pm_back', 'Back to Game'), 'pm-primary pm-side-back', close));
+            const list = el('div', 'pm-side-list');
+            const item = function (ic, label, badge, fn, cls) {
+                const b = el('button', 'pm-side-item' + (cls ? ' ' + cls : '')); b.type = 'button';
+                b.appendChild(typeof ic === 'string' ? el('span', 'pm-side-emo', ic) : ico(ic[0], ic[1]));
+                b.appendChild(el('span', 'pm-side-lbl', label));
+                if (badge) b.appendChild(el('small', null, badge));
+                b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
+                list.appendChild(b); return b;
+            };
+            item(['compass'], tr('pm_options', 'Options'), '', function () { show('options'); });
+            if (window.mbwAch) item('🏆', tr('pm_ach', 'Achievements'), achMine(), function () { show('ach'); });
+            if (hostOfRoom()) item(['chest'], tr('pm_server', 'Server settings'), '', function () { show('server'); });
+            else if (typeof window.mbwCanInvite === 'function' && window.mbwCanInvite()) item(['paper'], tr('pm_invite_title2', 'Invite players'), '', function () { show('invite'); });
+            else if (P() && P().mods) item(['IronAxe'], tr('pm_mods', 'Mods'), modsOnText(), function () { show('mods'); });
             const guest = M() && M().on && M().role === 'guest';
             const test = !!(P() && P().isTest && P().isTest());
             const srv = !test && typeof isMultiplayer !== 'undefined' && isMultiplayer && !!window.mpServerKind;   // 🚪 en un servidor: se sale por completo
             const perm = srv && !!(window.mbwIsPermServerWorld && typeof mbwom !== 'undefined' && window.mbwIsPermServerWorld(mbwom.world));
             // ✏ (solo Crystal, en un servidor permanente) editar el mundo en vivo sin salir del servidor
             if (!test && M() && M().canLive && M().canLive()) {
-                left.appendChild(btn('✏ ' + tr('pm_live', 'Edit live'), 'pm-live', function () { close(); setTimeout(function () { M().liveStart(); }, 30); }));
-                left.appendChild(el('p', 'pm-hint', tr('pm_live_hint', 'Only you: go to the editor without leaving the server. The players see your changes right away.')));
+                const lv = item(['sign'], tr('pm_live', 'Edit live'), tr('pm_live_only', 'only you'), function () { close(); setTimeout(function () { M().liveStart(); }, 30); }, 'pm-live');
+                lv.title = tr('pm_live_hint', 'Only you: go to the editor without leaving the server. The players see your changes right away.');
             }
+            left.appendChild(list);
+            const bottom = el('div', 'pm-side-bottom');
+            const L0 = left; left = bottom;                                  // (lo de salir, abajo)
             left.appendChild(btn(test ? '🧪 ' + tr('pm_quit_test', 'Quit test (nothing is saved)') : srv ? tr('pm_quit_server', 'Save and leave the server') : guest ? tr('pm_quit_guest', 'Save and Quit (leave the game)') : tr('pm_quit', 'Save and Quit'), 'pm-quit', function () { closeNow(); if (P() && P().saveAndQuit) P().saveAndQuit(); }));
             if (srv) left.appendChild(el('p', 'pm-hint', perm ? tr('pm_quit_server_perm_hint', 'You leave the server completely and its tab closes. This permanent server is saved online only (never in My Worlds). The others keep playing.') : tr('pm_quit_server_hint', 'You leave the server completely and its tab closes. Your copy of the world is saved in My Worlds. The others keep playing.')));
             else
             left.appendChild(el('p', 'pm-hint', test ? tr('pm_quit_test_hint', 'This is a test: when you leave, the world goes back to how it was before playing.') : guest ? tr('pm_quit_guest_hint2', 'Everything that happened is saved in your copy of the world (and your Player in the host\'s). The others keep playing.') : inRoom() ? tr('pm_quit_host_hint', 'Everything that happened is saved in your world. The others keep playing (one of them takes over the game).') : tr('pm_quit_hint', 'Everything that happened while playing is saved. How the world was before playing stays in the version history (Play mode column).')));
+            left = L0;
+            const pos = el('small', 'pm-side-pos', posText()); bottom.appendChild(pos);
+            left.appendChild(bottom);
+            box.appendChild(el('div', 'pm-paused', tr('pm_paused', 'PAUSED')));
         } else if (p === 'invite') {
             left.appendChild(el('h2', 'pm-title', '✉ ' + tr('pm_invite_title2', 'Invite players')));
             const ib = inviteBox((window.roomPlayers || []).filter(function (q) { return q && q.uid; }));
@@ -281,6 +299,54 @@
         r.title = tr('pm_skin_tip', 'Choose a skin from the skin gallery. Everyone in the game sees it, in every world.');
         if (window.mbwMMX && window.mbwMMX.on && window.mbwMMX.on()) r.appendChild(window.mbwMMX.menuRow(btn, function () { show(page); }));   // 🎮 (mod MegaMan X) jugar como X o Zero
         return r;
+    }
+    // 🧭 (pausa) arriba de la barra: tu skin grande, tu nombre, tu papel y el modo de juego, y los botones de skin (chicos)
+    function sideMe() {
+        const r = el('div', 'pm-side-me');
+        const stage = el('div', 'pm-side-stage');
+        const pv = el('canvas', 'pm-skin-pv'); pv.width = 16; pv.height = 22; stage.appendChild(pv);
+        r.appendChild(stage);
+        const sheetNow = function () { const id = (P() && P().skin) ? P().skin() : ''; const sk = id && window.mbwPlaySkinSheet ? window.mbwPlaySkinSheet(id) : null; return sk || (P() && P().frank); };
+        const drawPv = function () {
+            const cx = pv.getContext('2d'); cx.clearRect(0, 0, 16, 22); cx.imageSmoothingEnabled = false;
+            const id = (P() && P().skin) ? P().skin() : '', im = sheetNow();
+            if (im && (im.naturalWidth || im.width)) cx.drawImage(im, 0, 0, 16, 22, 0, 0, 16, 22);
+            else if (id) setTimeout(drawPv, 400);
+        };
+        drawPv();
+        const info = el('div', 'pm-side-info');
+        info.appendChild(el('b', 'pm-side-name', String(localStorage.getItem('mbw_username') || 'Player')));
+        const guest = M() && M().on && M().role === 'guest';
+        const gmK = ['gm_survival', 'gm_creative', 'gm_adventure', 'gm_spectator'], gmT = ['Survival', 'Creative', 'Adventure', 'Spectator'];
+        let gm = 0; try { gm = Number(mbwom.world.gamemode) | 0; } catch (e) { gm = 0; }
+        info.appendChild(el('small', 'pm-side-role', (guest ? tr('pm_role_playing', 'Playing') : '👑 ' + tr('pm_role_host', 'Host')) + ' · ' + tr(gmK[gm] || gmK[0], gmT[gm] || gmT[0])));
+        const cur = (P() && P().skin) ? P().skin() : '';
+        const bs = el('div', 'pm-side-skbtns');
+        bs.appendChild(btn('🎨 ' + tr('pm_change_skin', 'Change skin'), 'pm-side-skin', function () {
+            if (typeof window.openSkinGallery !== 'function') return;
+            window.openSkinGallery({ pick: function (id) {
+                if (P() && P().setSkin) P().setSkin(id);
+                try { if (typeof window.closeSkinGallery === 'function') window.closeSkinGallery(); } catch (e) { /* nada */ }
+                if (root && root.style.display !== 'none') show(page);
+            } });
+            const m = document.getElementById('sg-modal'); if (m) m.style.zIndex = '100080';   // (encima del menú)
+        }));
+        if (cur) { const d = btn('↺', 'pm-side-skin pm-side-def', function () { if (P() && P().setSkin) P().setSkin(''); show(page); }); d.title = tr('pm_skin_default', 'Default'); bs.appendChild(d); }
+        info.appendChild(bs);
+        r.title = tr('pm_skin_tip', 'Choose a skin from the skin gallery. Everyone in the game sees it, in every world.');
+        r.appendChild(info);
+        const wrap = el('div', 'pm-side-mewrap'); wrap.appendChild(r);
+        if (window.mbwMMX && window.mbwMMX.on && window.mbwMMX.on()) wrap.appendChild(window.mbwMMX.menuRow(btn, function () { show(page); }));   // 🎮 (mod MegaMan X)
+        return wrap;
+    }
+    function achMine() {
+        try { const A = window.mbwAch, me = localStorage.getItem('mbw_uid') || 'local'; const r = A.ranking().find(function (q) { return q.uid === me; }); return (r ? r.count : 0) + ' / ' + A.count; } catch (e) { return ''; }
+    }
+    function modsOnText() {
+        try { const n = P().mods.list().filter(function (m) { return m.on; }).length; return n ? tr('pm_mods_on', '{n} on').replace('{n}', n) : ''; } catch (e) { return ''; }
+    }
+    function posText() {
+        try { const w = mbwom.world; return 'X ' + Math.floor(Number(w.worldX)) + '   Y ' + Math.floor(-Number(w.worldY)); } catch (e) { return ''; }
     }
     function galleryOpen() { try { return !!(window.mbwSkinGallery && window.mbwSkinGallery.state && window.mbwSkinGallery.state.open); } catch (e) { return false; } }
     function row(label, input, hint) {

@@ -3,6 +3,10 @@
 // ==========================================
 const i18n = {
     en: {
+        "pm_live_only": "only you",
+        "pm_change_skin": "Change skin",
+        "pm_mods_on": "{n} on",
+        "pm_paused": "PAUSED",
         "pm_ach_tap": "Point at or tap an achievement to see it.",
         "pm_ach_got": "Unlocked",
         "pm_ach_locked": "Not unlocked yet",
@@ -2116,6 +2120,10 @@ const i18n = {
 	
 	
     es: {
+        "pm_live_only": "solo tú",
+        "pm_change_skin": "Cambiar skin",
+        "pm_mods_on": "{n} activos",
+        "pm_paused": "PAUSA",
         "pm_ach_tap": "Pasa el mouse o toca un logro para verlo.",
         "pm_ach_got": "Conseguido",
         "pm_ach_locked": "Todavía no",
@@ -4229,6 +4237,10 @@ const i18n = {
 	
 	
 	pt: {
+        "pm_live_only": "só você",
+        "pm_change_skin": "Trocar skin",
+        "pm_mods_on": "{n} ativos",
+        "pm_paused": "PAUSADO",
         "pm_ach_tap": "Passe o mouse ou toque em uma conquista para vê-la.",
         "pm_ach_got": "Conquistado",
         "pm_ach_locked": "Ainda não",

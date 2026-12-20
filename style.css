@@ -4145,8 +4145,8 @@ body.is-touch .sg-fav { opacity: 1; }
 .sg-pv-stage { position: relative; flex: none; height: 270px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; border: 3px solid; border-color: #373737 #fff #fff #373737; background: #7385B9; }
 /* el fondo del modo jugar (cerros y árboles de assets/overworld-bg.png), borroso y lejos, sobre el cielo azul del juego */
 .sg-pv-bg { position: absolute; inset: -6px; z-index: 0; background: url('assets/overworld-bg.png') left -40px top 74px / auto 330px repeat-x; filter: blur(2px); }
-.sg-pv-ground { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 60px; background: var(--sg-tile, linear-gradient(#5fa041 0 20%, #8a6142 20%)) -24px top / 128px auto repeat-x; image-rendering: pixelated; }   /* (bloques de 80 px: del ancho de la skin) */
-.sg-pv-cv { position: relative; z-index: 2; width: 128px; height: 176px; margin-bottom: 60px; image-rendering: pixelated; }   /* (la skin grande: 8 px por pixel; el bloque de pasto, del mismo tamaño) */
+.sg-pv-ground { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 44px; background: var(--sg-tile, linear-gradient(#5fa041 0 20%, #8a6142 20%)) -24px top / 88px auto repeat-x; image-rendering: pixelated; }   /* (bloques de 80 px: del ancho de la skin) */
+.sg-pv-cv { position: relative; z-index: 2; width: 144px; height: 198px; margin-bottom: 44px; image-rendering: pixelated; }   /* (la skin grande: 8 px por pixel; el bloque de pasto, del mismo tamaño) */
 .sg-preview > * { flex-shrink: 0; }
 .sg-pv-stage.empty { align-items: center; }
 .sg-pv-empty { position: relative; z-index: 2; margin-bottom: 45px; padding: 0 24px; text-align: center; font: 22px/1.1 'Pixeltype', monospace; color: #fff; text-shadow: 2px 2px 0 #4a6da8; }
@@ -4976,3 +4976,42 @@ body.is-touch #mbw-play-hud .ph-f3 { font-size: 11px; }
 .bk-pc:hover { box-shadow: inset 0 0 0 2px #fff; }
 .bk-pc-ink { background: #2b2116; position: relative; }
 .bk-pc-ink::after { content: 'A'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ecdfb3; font: 18px 'RainyHearts', monospace; }
+
+/* 🧭 PAUSA (diseño B): barra a la izquierda con tu skin, "Volver al juego", la lista de opciones y salir; el mundo en medio
+   (con "PAUSA") y la lista de jugadores a la derecha. Las otras pantallas del menú (Opciones, Logros...) siguen como antes. */
+#play-menu .pm-box.pm-sideB { position: fixed; inset: 0; width: auto; max-height: none; margin: 0; display: block; }
+#play-menu .pm-sideB > .pm-left { position: absolute; left: 0; top: 0; bottom: 0; width: 340px; box-sizing: border-box; padding: 22px 20px 16px; gap: 12px; overflow-y: auto; background: linear-gradient(90deg, rgba(10,10,10,.93), rgba(20,20,20,.82)); border-right: 3px solid #000; }
+#play-menu .pm-sideB > .pm-right { position: fixed; top: 24px; right: 28px; width: 290px; max-height: calc(100vh - 48px); overflow-y: auto; }
+#play-menu .pm-sideB > .pm-right .pm-players { max-height: none; }
+.pm-side-mewrap { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 2px solid rgba(255,255,255,.12); }
+.pm-side-me { display: flex; gap: 14px; align-items: flex-end; }
+.pm-side-stage { flex: none; width: 104px; height: 140px; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse at 50% 78%, rgba(124,180,90,.38), transparent 70%); }
+.pm-side-stage .pm-skin-pv { width: 96px; height: 132px; image-rendering: pixelated; background: none; border: 0; }
+.pm-side-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-bottom: 6px; }
+.pm-side-name { color: #fff; font-size: 26px; line-height: 1.1; text-shadow: 2px 2px 0 #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-side-role { color: #ffd54a; font-size: 15px; font-weight: 600; }
+.pm-side-skbtns { display: flex; gap: 6px; margin-top: 6px; }
+#play-menu .pm-btn.pm-side-skin { width: auto; padding: 5px 10px; font-size: 13px; }
+.pm-side-back { font-size: 19px !important; padding: 13px !important; }
+.pm-side-list { display: flex; flex-direction: column; gap: 2px; }
+.pm-side-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; background: transparent; border: 0; border-left: 4px solid transparent; color: #eee; font: inherit; font-size: 16px; font-weight: 600; text-align: left; cursor: pointer; }
+.pm-side-item:hover, .pm-side-item:focus-visible { background: rgba(255,255,255,.08); border-left-color: #ffd54a; outline: none; }
+.pm-side-item .pm-ico { width: 24px; height: 24px; }
+.pm-side-emo { width: 24px; text-align: center; font-size: 21px; line-height: 1; flex: none; }
+.pm-side-lbl { flex: 1; min-width: 0; }
+.pm-side-item small { color: #aaa; font-size: 12px; white-space: nowrap; }
+.pm-side-item.pm-live { color: #d9c2ff; }
+.pm-side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
+.pm-side-bottom .pm-hint { margin: 0; font-size: 11px; color: #9a9a9a; text-align: center; }
+.pm-side-pos { color: #777; font-size: 11px; text-align: center; }
+#play-menu .pm-paused { position: absolute; left: calc(340px + (100% - 340px - 330px) / 2); top: 20%; transform: translate(-50%, -50%); color: rgba(255,255,255,.85); font-size: 44px; font-weight: 800; letter-spacing: 8px; text-shadow: 3px 3px 0 #000; pointer-events: none; white-space: nowrap; }
+@media (max-width: 900px), (max-height: 480px) {
+    #play-menu .pm-sideB > .pm-left { width: 290px; padding: 14px 14px 10px; gap: 9px; }
+    #play-menu .pm-sideB > .pm-right { top: 10px; right: 10px; width: 250px; max-height: calc(100vh - 20px); }
+    .pm-side-stage { width: 72px; height: 96px; } .pm-side-stage .pm-skin-pv { width: 64px; height: 88px; }
+    .pm-side-name { font-size: 20px; } .pm-side-role { font-size: 13px; }
+    .pm-side-item { padding: 7px 10px; font-size: 15px; }
+    .pm-side-back { padding: 10px !important; font-size: 17px !important; }
+    #play-menu .pm-paused { display: none; }
+}
+@media (max-width: 600px) { #play-menu .pm-sideB > .pm-right { display: none; } #play-menu .pm-sideB > .pm-left { width: 100%; } }
